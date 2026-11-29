@@ -54,10 +54,11 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
 };
 
 const HANDLES = ['nw', 'n', 'ne', 'w', 'e', 'sw', 's', 'se'] as const;
-const UNIT_W = 162; // 150px 列宽 + 12px 间距
-const UNIT_H = 122; // 110px 行高 + 12px 间距
+const UNIT_W = 164; // 150px 列宽 + 14px 间距
+const UNIT_H = 124; // 110px 行高 + 14px 间距
+const KIND_LABELS: Record<string, string> = { container: '容器卡片', redirect: '链接卡片', resources: '资源列表' };
 
-/** 新版使用精简表单；右上角可随时切回完整树形旧版。 */
+/** 新旧界面共用编辑逻辑，默认使用新版布局。 */
 export function CardsPanel() {
   const [editor, setEditor] = useState<'simple' | 'legacy'>('simple');
 
@@ -71,180 +72,56 @@ export function CardsPanel() {
           旧版编辑器
         </button>
       </div>
-      {editor === 'simple' ? <SimpleCardsEditor /> : <LegacyCardsEditor />}
+      <CardsEditor modern={editor === 'simple'} />
     </section>
   );
 }
 
-function SimpleCardsEditor() {
-  const router = useRouter();
-  const [cards, setCards] = useState<AdminCard[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [redirectEnabled, setRedirectEnabled] = useState(true);
-  const [message, setMessage] = useState<string | null>(null);
-  const selected = cards.find((card) => card.id === selectedId) ?? null;
-  const containers = cards.filter((card) => card.kind === 'container');
+/** 新旧编辑器共用类型与下载设置，开关切换时保留尚未保存的输入。 */
+function CardLinkFields({ card }: { card: AdminCard | null }) {
+  const [redirect, setRedirect] = useState(card ? card.kind === 'redirect' : true);
+  const [contentKind, setContentKind] = useState(card?.kind === 'resources' ? 'resources' : 'container');
 
-  useEffect(() => { void refresh(); }, []);
-  useEffect(() => { setRedirectEnabled(selected ? selected.kind === 'redirect' : true); }, [selectedId, selected?.kind]);
-
-  async function refresh() {
-    try {
-      const data = await apiFetch<{ cards: AdminCard[] }>('/api/admin/cards');
-      setCards(data.cards);
-      setSelectedId((current) => current && data.cards.some((card) => card.id === current) ? current : null);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : '卡片加载失败');
-    }
-  }
-
-  function descendants(cardId: string): Set<string> {
-    const result = new Set<string>();
-    const visit = (parentId: string) => {
-      for (const child of cards) {
-        if (child.parentId === parentId && !result.has(child.id)) {
-          result.add(child.id);
-          visit(child.id);
-        }
-      }
-    };
-    visit(cardId);
-    return result;
-  }
-
-  async function save(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const redirect = data.get('redirect') === 'on';
-    const redirectUrl = String(data.get('redirectUrl') ?? '').trim();
-    if (redirect && !redirectUrl) {
-      setMessage('请填写跳转链接');
-      return;
-    }
-    const kind = redirect ? 'redirect' : selected?.kind === 'resources' ? 'resources' : 'container';
-    const payload = {
-      title: String(data.get('title') ?? '').trim(),
-      subtitle: String(data.get('subtitle') ?? '').trim(),
-      kind,
-      redirectUrl: redirect ? redirectUrl : null,
-      redirectProxy: data.get('redirectProxy') === 'on',
-      oneTimeLinkEnabled: data.get('oneTimeLinkEnabled') === 'on',
-      visibility: String(data.get('visibility') ?? 'public'),
-      parentId: data.get('parentId') ? String(data.get('parentId')) : null,
-      ...(!selected ? { w: 1, h: 1 } : {}),
-    };
-
-    setMessage(null);
-    try {
-      if (selected) {
-        await apiFetch(`/api/admin/cards/${selected.id}`, {
-          method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
-        });
-        showToast('卡片保存成功');
-      } else {
-        const result = await apiFetch<{ card: AdminCard }>('/api/admin/cards', {
-          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
-        });
-        setSelectedId(null);
-        setMessage(result.card.status === 'pending' ? '卡片已创建，等待站长审核' : '卡片已创建');
-        showToast('卡片创建成功');
-      }
-      await refresh();
-      router.refresh();
-      if (!selected) form.reset();
-      if (!selected) setRedirectEnabled(true);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : '保存失败');
-    }
-  }
-
-  async function remove(card: AdminCard) {
-    if (!window.confirm(`删除「${card.title}」及其子卡片？`)) return;
-    try {
-      await apiFetch(`/api/admin/cards/${card.id}`, { method: 'DELETE' });
-      if (selectedId === card.id) setSelectedId(null);
-      await refresh();
-      router.refresh();
-      showToast('卡片已删除');
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : '删除失败');
-    }
-  }
-
-  return (
-    <div className="simple-card-editor">
-      <section className="card" style={{ padding: '1rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.6rem' }}>
-          <h2 style={{ margin: 0, fontSize: '1.05rem' }}>卡片列表 <span className="muted">{cards.length}</span></h2>
-          <button type="button" onClick={() => { setSelectedId(null); setRedirectEnabled(true); }}>＋ 新建</button>
-        </div>
-        <div style={{ display: 'grid', gap: '0.4rem' }}>
-          {cards.map((card) => {
-            const status = STATUS_META[card.status];
-            return (
-              <div key={card.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', border: '1px solid var(--border-color)', borderRadius: 9, padding: '0.55rem 0.65rem', background: selectedId === card.id ? 'var(--accent-soft)' : 'transparent' }}>
-                <button type="button" onClick={() => setSelectedId(card.id)} aria-pressed={selectedId === card.id} style={{ flex: 1, minWidth: 0, textAlign: 'left', border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer' }}>
-                  <strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis' }}>{card.title || '未命名卡片'}</strong>
-                  <span className="muted" style={{ fontSize: '0.8rem' }}>{card.kind === 'redirect' ? '跳转链接' : card.kind === 'resources' ? '资源列表' : '容器'} · {VISIBILITY_LABELS[card.visibility] ?? card.visibility} · {status?.label ?? card.status}</span>
-                </button>
-                <button type="button" aria-label={`删除${card.title}`} title="删除" onClick={() => void remove(card)}>删除</button>
-              </div>
-            );
-          })}
-          {cards.length === 0 && <p className="muted">还没有卡片，点击「新建」开始添加。</p>}
-        </div>
-      </section>
-
-      <form key={selected?.id ?? 'new'} onSubmit={save} className="card" style={{ display: 'grid', gap: '0.75rem', padding: '1rem' }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: '1.05rem' }}>{selected ? '编辑卡片' : '新建卡片'}</h2>
-          <p className="muted" style={{ margin: '0.25rem 0 0', fontSize: '0.85rem' }}>填写标题和卡片内容，其余设置可使用默认值。</p>
-        </div>
-        <label style={{ display: 'grid', gap: '0.3rem' }}>标题
-          <input name="title" required maxLength={80} defaultValue={selected?.title ?? ''} placeholder="例如：常用工具" />
-        </label>
-        <label style={{ display: 'grid', gap: '0.3rem' }}>简介
-          <textarea name="subtitle" maxLength={200} rows={3} defaultValue={selected?.subtitle ?? ''} placeholder="可选，简单介绍这个卡片" />
-        </label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <input type="checkbox" name="redirect" checked={redirectEnabled} onChange={(event) => setRedirectEnabled(event.target.checked)} />
-          是否重定向链接
-        </label>
-        {redirectEnabled && (
-          <label style={{ display: 'grid', gap: '0.3rem' }}>跳转地址
-            <input name="redirectUrl" type="url" required defaultValue={selected?.redirectUrl ?? ''} placeholder="https://example.com/file.zip" />
-          </label>
-        )}
-        <label style={{ display: 'grid', gap: '0.3rem' }}>可见范围
-          <select name="visibility" defaultValue={selected?.visibility ?? 'public'}>
-            {VISIBILITY_OPTIONS.map((value) => <option key={value} value={value}>{VISIBILITY_LABELS[value]}</option>)}
-          </select>
-        </label>
-        <label style={{ display: 'grid', gap: '0.3rem' }}>放入卡片
-          <select name="parentId" defaultValue={selected?.parentId ?? ''}>
-            <option value="">根层（下载区首页）</option>
-            {containers.filter((card) => card.id !== selected?.id && !descendants(selected?.id ?? '').has(card.id)).map((card) => <option key={card.id} value={card.id}>在「{card.title}」内</option>)}
-          </select>
-        </label>
-        {redirectEnabled && (
-          <div style={{ display: 'grid', gap: '0.45rem', padding: '0.65rem', borderRadius: 9, background: 'var(--bg)' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><input type="checkbox" name="redirectProxy" defaultChecked={selected?.redirectProxy ?? true} />代理下载，隐藏原始地址</label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><input type="checkbox" name="oneTimeLinkEnabled" defaultChecked={selected?.oneTimeLinkEnabled ?? false} />显示一次性下载链接按钮</label>
-          </div>
-        )}
-        {message && <p role="status" className="muted" style={{ margin: 0 }}>{message}</p>}
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button type="submit" className="primary">{selected ? '保存更改' : '创建卡片'}</button>
-          {selected && <button type="button" onClick={() => setSelectedId(null)}>取消</button>}
-        </div>
-      </form>
+  return <div className="cards-link-fields">
+    <label className="cards-checkbox"><input type="checkbox" checked={redirect} onChange={(event) => setRedirect(event.target.checked)} />是否重定向链接</label>
+    <input type="hidden" name="kind" value={redirect ? 'redirect' : contentKind} />
+    <div hidden={!redirect} className="cards-link-settings">
+      <label>跳转地址<input name="redirectUrl" type="url" maxLength={2000} required={redirect} disabled={!redirect} defaultValue={card?.redirectUrl ?? ''} placeholder="https://example.com/file.zip" /></label>
+      <label className="cards-checkbox"><input type="checkbox" name="redirectProxy" defaultChecked={card?.redirectProxy ?? true} />代理下载，隐藏原始地址</label>
+      <label className="cards-checkbox"><input type="checkbox" name="oneTimeLinkEnabled" defaultChecked={card?.oneTimeLinkEnabled ?? false} />显示复制一次性下载链接按钮</label>
+      <small className="muted">一次性链接有效期 1 小时，下载无需 Cookie，使用一次后失效。</small>
     </div>
-  );
+    <div hidden={redirect}>
+      <label>卡片内容<select value={contentKind} onChange={(event) => setContentKind(event.target.value)}><option value="container">容器卡片（可添加子卡片）</option><option value="resources">资源列表</option></select></label>
+    </div>
+  </div>;
 }
 
-/** 下载区卡片门户后台编辑器：增删改 + 无限套娃（树形展示）+ 可视化拖拽缩放。 */
-function LegacyCardsEditor() {
+function CardSettingsForm({ card, parents, newParentId, onParentChange, busy, onSubmit, formRef }: {
+  card: AdminCard | null;
+  parents: { id: string; label: string }[];
+  newParentId: string;
+  onParentChange: (parentId: string) => void;
+  busy: boolean;
+  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  formRef: React.RefObject<HTMLFormElement | null>;
+}) {
+  return <form ref={formRef} onSubmit={onSubmit} className="cards-settings-form">
+    <fieldset disabled={busy}>
+      <label>标题<input name="title" required maxLength={80} defaultValue={card?.title ?? ''} placeholder="例如：常用工具" /></label>
+      <label>简介<textarea name="subtitle" rows={3} maxLength={200} defaultValue={card?.subtitle ?? ''} placeholder="支持 Markdown，例如 [官网](https://example.com)" /></label>
+      <CardLinkFields card={card} />
+      <div className="cards-form-pair">
+        <label>可见范围<select name="visibility" defaultValue={card?.visibility ?? 'public'}>{VISIBILITY_OPTIONS.map((value) => <option key={value} value={value}>{VISIBILITY_LABELS[value]}</option>)}</select></label>
+        <label>所属卡片<select name="parentId" defaultValue={card?.parentId ?? newParentId} onChange={(event) => { if (!card) onParentChange(event.target.value); }}><option value="">根层（下载区首页）</option>{parents.map((parent) => <option key={parent.id} value={parent.id}>{parent.label}</option>)}</select></label>
+      </div>
+      {!card && <div className="cards-form-pair"><label>宽度<input name="w" type="number" min={1} max={6} defaultValue={1} required /></label><label>高度<input name="h" type="number" min={1} max={6} defaultValue={1} required /></label></div>}
+      <button type="submit" className="primary">{busy ? '正在保存…' : card ? '保存更改' : '创建卡片'}</button>
+    </fieldset>
+  </form>;
+}
+
+function CardsEditor({ modern }: { modern: boolean }) {
   const router = useRouter();
   const [cards, setCards] = useState<AdminCard[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -260,6 +137,11 @@ function LegacyCardsEditor() {
   const [editorCollapsed, setEditorCollapsed] = useState(false);
   const [myRole, setMyRole] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [draftKey, setDraftKey] = useState(0);
+  const formRef = useRef<HTMLFormElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const titleRef = useRef<HTMLInputElement | null>(null);
   /** 是否首次加载（首载时把手风琴默认收起来，之后刷新不再重置折叠状态）。 */
@@ -306,6 +188,8 @@ function LegacyCardsEditor() {
     try {
       const data = await apiFetch<{ cards: AdminCard[] }>('/api/admin/cards');
       setCards(data.cards);
+      setLoadError(null);
+      setSelectedId((current) => data.cards.some((card) => card.id === current) ? current : null);
       // 手风琴默认态只在首次加载时生效：所有含子卡片的容器卡片先收起来（同一层最多展开一个）
       if (initialLoadRef.current) {
         initialLoadRef.current = false;
@@ -314,8 +198,10 @@ function LegacyCardsEditor() {
         );
         setCollapsedIds(parentsWithChildren);
       }
-    } catch {
-      setCards([]);
+    } catch (caught) {
+      setLoadError(caught instanceof Error ? caught.message : '无法加载卡片');
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -325,7 +211,9 @@ function LegacyCardsEditor() {
   }
 
   async function create(form: HTMLFormElement) {
+    if (busy) return;
     const fd = new FormData(form);
+    setBusy(true);
     setMessage(null);
     const kind = String(fd.get('kind') ?? 'container');
     const payload: Record<string, unknown> = {
@@ -337,8 +225,8 @@ function LegacyCardsEditor() {
       redirectUrl: kind === 'redirect' ? String(fd.get('redirectUrl') ?? '') : null,
       redirectProxy: fd.get('redirectProxy') === 'on',
       oneTimeLinkEnabled: fd.get('oneTimeLinkEnabled') === 'on',
-      w: 1,
-      h: 1,
+      w: Number(fd.get('w') ?? 1),
+      h: Number(fd.get('h') ?? 1),
     };
     try {
       const created = await apiFetch<{ card: AdminCard }>('/api/admin/cards', {
@@ -349,6 +237,7 @@ function LegacyCardsEditor() {
       form.reset();
       showToast('卡片保存成功');
       setNewParentId('');
+      setDraftKey((value) => value + 1);
       await refresh();
       router.refresh();
       setMessage(
@@ -358,13 +247,17 @@ function LegacyCardsEditor() {
       );
     } catch (caught) {
       setMessage(caught instanceof Error ? caught.message : '创建失败');
+    } finally {
+      setBusy(false);
     }
   }
 
   async function saveSelected(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selected) return;
+    if (busy) return;
     const fd = new FormData(event.currentTarget);
+    setBusy(true);
     setMessage(null);
     const kind = String(fd.get('kind') ?? 'container');
     try {
@@ -388,11 +281,15 @@ function LegacyCardsEditor() {
       showToast('下载设置保存成功');
     } catch (caught) {
       setMessage(caught instanceof Error ? caught.message : '保存失败');
+    } finally {
+      setBusy(false);
     }
   }
 
   async function remove(card: AdminCard) {
+    if (busy) return;
     if (!window.confirm(`删除卡片「${card.title}」？其子卡片会一并删除。`)) return;
+    setBusy(true);
     try {
       await apiFetch(`/api/admin/cards/${card.id}`, { method: 'DELETE' });
       setSelectedId(null);
@@ -400,6 +297,8 @@ function LegacyCardsEditor() {
       router.refresh();
     } catch (caught) {
       setMessage(caught instanceof Error ? caught.message : '删除失败');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -460,6 +359,7 @@ function LegacyCardsEditor() {
   function startResize(event: ReactPointerEvent<HTMLSpanElement>, card: AdminCard, handle: string) {
     event.preventDefault();
     event.stopPropagation();
+    if (busy) return;
     dragRef.current = {
       cardId: card.id,
       handle,
@@ -476,8 +376,11 @@ function LegacyCardsEditor() {
 
   /** 编辑框里的数字宽高：不想拖拽时直接填。 */
   async function saveSize(card: AdminCard, w: number, h: number) {
+    if (busy) return;
     const nextW = Math.min(6, Math.max(1, Math.round(w) || 1));
     const nextH = Math.min(6, Math.max(1, Math.round(h) || 1));
+    if (nextW === card.w && nextH === card.h) return;
+    setBusy(true);
     setCards((prev) => prev.map((entry) => (entry.id === card.id ? { ...entry, w: nextW, h: nextH } : entry)));
     try {
       await apiFetch(`/api/admin/cards/${card.id}`, {
@@ -489,6 +392,9 @@ function LegacyCardsEditor() {
       router.refresh();
     } catch (caught) {
       setMessage(caught instanceof Error ? caught.message : '尺寸保存失败');
+      await refresh();
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -496,8 +402,8 @@ function LegacyCardsEditor() {
   function toggleCollapse(cardId: string) {
     setCollapsedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(cardId)) {
-        next.delete(cardId);
+      if (!next.has(cardId)) {
+        next.add(cardId);
         return next;
       }
       // 展开时：同一层的其他容器卡片全部收起（同层最多一个展开）
@@ -524,9 +430,11 @@ function LegacyCardsEditor() {
 
   /** 在指定卡片前插入一张新卡（同层后面的卡片自动后移一层）。 */
   async function insertBefore(card: AdminCard) {
+    if (busy) return;
+    setBusy(true);
     setMessage(null);
     try {
-      await apiFetch('/api/admin/cards', {
+      const created = await apiFetch<{ card: AdminCard }>('/api/admin/cards', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -538,16 +446,24 @@ function LegacyCardsEditor() {
         }),
       });
       await refresh();
+      if (modern) {
+        setSelectedId(created.card.id);
+        setEditCollapsed(false);
+      }
       router.refresh();
       setMessage(`已在「${card.title}」前面插入一张卡片，同层后面的卡片已自动后移`);
       showToast('卡片保存成功');
     } catch (caught) {
       setMessage(caught instanceof Error ? caught.message : '插入失败');
+    } finally {
+      setBusy(false);
     }
   }
 
   /** 站长审核卡片：通过即公开可见。 */
   async function review(card: AdminCard, decision: 'approve' | 'reject') {
+    if (busy) return;
+    setBusy(true);
     setMessage(null);
     try {
       await apiFetch(`/api/admin/cards/${card.id}/review`, {
@@ -560,11 +476,15 @@ function LegacyCardsEditor() {
       router.refresh();
     } catch (caught) {
       setMessage(caught instanceof Error ? caught.message : '审核失败');
+    } finally {
+      setBusy(false);
     }
   }
 
   /** 同层内上移/下移卡片。 */
   async function move(card: AdminCard, direction: 'up' | 'down') {
+    if (busy) return;
+    setBusy(true);
     setMessage(null);
     try {
       await apiFetch(`/api/admin/cards/${card.id}/move`, {
@@ -578,6 +498,8 @@ function LegacyCardsEditor() {
       router.refresh();
     } catch (caught) {
       setMessage(caught instanceof Error ? caught.message : '移动失败');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -608,7 +530,7 @@ function LegacyCardsEditor() {
                   key={card.id}
                   className={`card-editor-tile${selectedId === card.id ? ' selected' : ''}${resizingId === card.id ? ' resizing' : ''}${isCollapsed ? ' collapsed' : ''}`}
                   style={{ gridColumn: `span ${card.w}`, gridRow: `span ${isCollapsed ? 1 : card.h}` }}
-                  onClick={() => setSelectedId(card.id)}
+                  onClick={() => { setSelectedId(card.id); setEditCollapsed(false); setEditorCollapsed(false); }}
                 >
                   {/* 伸缩式：每张卡片都能单独收缩成一格标题条 */}
                   <button
@@ -641,16 +563,20 @@ function LegacyCardsEditor() {
                           {statusMeta.label}
                         </span>
                       </div>
-                      {card.kind !== 'container' && <div className="ct-meta">（不能再往里放卡片）</div>}
+                      {!modern && card.kind !== 'container' && <div className="ct-meta">（不能再往里放卡片）</div>}
                       <button
                         type="button"
                         className="ct-add-child"
+                        disabled={modern && (busy || card.kind !== 'container')}
                         title="在这张卡片里新增子卡片"
                         onClick={(event) => {
                           event.stopPropagation();
-                          setNewParentId(card.id);
-                          setSelectedId(card.id);
-                          titleRef.current?.focus();
+                          if (modern) beginNew(card.id);
+                          else {
+                            setNewParentId(card.id);
+                            setSelectedId(card.id);
+                            titleRef.current?.focus();
+                          }
                         }}
                       >
                         + 子卡片
@@ -679,6 +605,106 @@ function LegacyCardsEditor() {
     );
   }
 
+  function beginNew(parentId = '') {
+    setSelectedId(null);
+    setNewParentId(parentId);
+    setDraftKey((value) => value + 1);
+    setMessage(null);
+    setEditCollapsed(false);
+    setEditorCollapsed(false);
+    requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      formRef.current?.querySelector<HTMLInputElement>('input[name="title"]')?.focus({ preventScroll: true });
+    });
+  }
+
+  function cardPath(card: AdminCard): string {
+    const parts = [card.title];
+    const seen = new Set([card.id]);
+    let parent = cards.find((entry) => entry.id === card.parentId);
+    while (parent && !seen.has(parent.id)) {
+      parts.unshift(parent.title);
+      seen.add(parent.id);
+      parent = cards.find((entry) => entry.id === parent?.parentId);
+    }
+    return parts.join(' / ');
+  }
+
+  function renderTree(parentId: string | null, ancestors = new Set<string>()): React.ReactNode {
+    return cards.filter((card) => card.parentId === parentId && !ancestors.has(card.id)).map((card) => {
+      const children = cards.filter((entry) => entry.parentId === card.id);
+      const collapsed = collapsedIds.has(card.id);
+      const status = STATUS_META[card.status];
+      return <li key={card.id}>
+        <div className={`cards-workspace-row${selectedId === card.id ? ' is-selected' : ''}`}>
+          <button type="button" className="cards-tree-toggle" aria-label={`${collapsed ? '展开' : '折叠'}「${card.title}」`} aria-expanded={!collapsed} onClick={() => toggleCollapse(card.id)}>
+            {collapsed ? '▸' : '▾'}
+          </button>
+          <button type="button" className="cards-tree-select" aria-pressed={selectedId === card.id} onClick={() => { setSelectedId(card.id); setEditCollapsed(false); setEditorCollapsed(false); setMessage(null); }}>
+            <strong>{card.title}</strong>
+            <small>{KIND_LABELS[card.kind] ?? card.kind} · {VISIBILITY_LABELS[card.visibility]} · {card.w}×{card.h}{children.length > 0 ? ` · ${children.length} 个子卡片` : ''}</small>
+            {!collapsed && <span className={`badge ${status?.className ?? 'badge-neutral'}`}>{status?.label ?? card.status}</span>}
+          </button>
+        </div>
+        {!collapsed && children.length > 0 && <ul>{renderTree(card.id, new Set([...ancestors, card.id]))}</ul>}
+      </li>;
+    });
+  }
+
+  if (modern) {
+    const siblings = cards.filter((card) => card.parentId === selected?.parentId);
+    const selectedIndex = siblings.findIndex((card) => card.id === selectedId);
+    const parentOptions = parentCandidates(selected?.id).map((card) => ({ id: card.id, label: cardPath(card) }));
+    return <div className="cards-workspace">
+      {loadError && <div role="alert" className="cards-workspace-notice">{loadError} <button type="button" onClick={() => void refresh()}>重新加载</button></div>}
+      {message && <p role="status" className="cards-workspace-notice">{message}</p>}
+      <div className="cards-workspace-columns">
+        <section className="cards-workspace-panel cards-library" aria-label="卡片层级">
+          <div className="cards-workspace-heading"><h2>卡片层级 <small>{cards.length}</small></h2><button type="button" className="primary" disabled={busy} onClick={() => beginNew()}>＋ 新建</button></div>
+          <div className="cards-workspace-actions"><button type="button" onClick={() => setAllCollapsed(false)}>全部展开</button><button type="button" onClick={() => setAllCollapsed(true)}>全部折叠</button></div>
+          {loading ? <p className="muted" role="status">正在加载卡片…</p> : cards.length === 0 ? <p className="muted">还没有卡片，填写右侧表单开始创建。</p> : <ul className="cards-tree">{renderTree(null)}</ul>}
+        </section>
+        <section className="cards-workspace-panel cards-inspector" aria-label="卡片设置" aria-busy={busy}>
+          <div className="cards-workspace-heading"><div><h2>{selected ? '编辑卡片' : '新建卡片'}</h2><p className="muted">{selected ? cardPath(selected) : newParentId ? `添加到「${parentTitle(newParentId)}」` : '添加到下载区首页'}</p></div><button type="button" aria-expanded={!editorCollapsed} onClick={() => setEditorCollapsed((value) => !value)}>{editorCollapsed ? '展开编辑器' : '收起编辑器'}</button></div>
+          <div hidden={editorCollapsed}>
+            {selected && <>
+              <div className="cards-workspace-actions cards-context-actions">
+                <button type="button" disabled={busy || selected.kind !== 'container'} onClick={() => beginNew(selected.id)}>＋ 子卡片</button>
+                <button type="button" disabled={busy} onClick={() => beginNew(selected.parentId ?? '')}>＋ 同级卡片</button>
+                <button type="button" disabled={busy} onClick={() => void insertBefore(selected)}>插到前面</button>
+                <button type="button" disabled={busy || selectedIndex <= 0} onClick={() => void move(selected, 'up')}>↑ 上移</button>
+                <button type="button" disabled={busy || selectedIndex === siblings.length - 1} onClick={() => void move(selected, 'down')}>↓ 下移</button>
+              </div>
+              <div className="cards-workspace-heading cards-section-heading"><h3>内容与访问设置</h3><button type="button" aria-expanded={!editCollapsed} onClick={() => setEditCollapsed((value) => !value)}>{editCollapsed ? '展开表单' : '收起表单'}</button></div>
+            </>}
+            <div hidden={editCollapsed && !!selected}>
+              <CardSettingsForm key={selected?.id ?? `new-${draftKey}`} card={selected} formRef={formRef} parents={parentOptions} newParentId={newParentId} onParentChange={setNewParentId} busy={busy} onSubmit={selected ? saveSelected : submit} />
+            </div>
+            {selected && <>
+              <div className="cards-section-heading"><h3>尺寸</h3><p className="muted">修改后自动保存，也可在下方预览中拖动卡片边缘。</p></div>
+              <div className="cards-size-inputs">
+                <label>宽度<input aria-label="卡片宽度" type="number" min={1} max={6} value={selected.w} disabled={busy || !!resizingId} onChange={(event) => void saveSize(selected, Number(event.target.value), selected.h)} /></label>
+                <label>高度<input aria-label="卡片高度" type="number" min={1} max={6} value={selected.h} disabled={busy || !!resizingId} onChange={(event) => void saveSize(selected, selected.w, Number(event.target.value))} /></label>
+                <span className="muted">1–6 个网格单位</span>
+              </div>
+              <div className="cards-review-row">
+                <span className={`badge ${STATUS_META[selected.status]?.className ?? 'badge-neutral'}`}>{STATUS_META[selected.status]?.label ?? selected.status}</span>
+                {isOwner && selected.status === 'pending' && <><button type="button" className="primary" disabled={busy} onClick={() => void review(selected, 'approve')}>通过审核</button><button type="button" disabled={busy} onClick={() => void review(selected, 'reject')}>拒绝</button></>}
+                {!isOwner && selected.status === 'pending' && <small className="muted">等待站长审核后对外显示</small>}
+                <button type="button" className="cards-delete" disabled={busy} onClick={() => void remove(selected)}>删除卡片</button>
+              </div>
+            </>}
+            <p className="muted cards-editor-hint">{isOwner ? '站长创建的卡片直接发布；可在此审核管理员提交的卡片。' : '管理员创建的卡片需站长审核后发布。'}</p>
+          </div>
+        </section>
+      </div>
+      <section className="cards-workspace-panel cards-layout-preview" aria-label="卡片布局预览">
+        <div className="cards-workspace-heading"><div><h2>布局预览</h2><p className="muted">点击卡片编辑，拖动边缘圆点调整尺寸；展开容器可查看子层。</p></div></div>
+        <div className="cards-preview-scroll">{renderLevel(null, 0)}</div>
+      </section>
+    </div>;
+  }
+
   return (
     <div>
       {/* 编辑器固定在页面顶部，可收起/展开 */}
@@ -704,7 +730,7 @@ function LegacyCardsEditor() {
         </span>
       </div>
 
-      <form onSubmit={submit} style={{ display: 'grid', gap: '0.45rem', marginBottom: '1rem', maxWidth: 620 }}>
+      <form key={`new-${draftKey}`} onSubmit={submit} style={{ display: 'grid', gap: '0.45rem', marginBottom: '1rem', maxWidth: 620 }}>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           <input
             ref={titleRef}
@@ -720,11 +746,6 @@ function LegacyCardsEditor() {
           />
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <select name="kind" style={{ padding: '0.4rem' }}>
-            <option value="container">套娃（可放子卡片）</option>
-            <option value="redirect">外链跳转</option>
-            <option value="resources">资源列表</option>
-          </select>
           <select name="visibility" style={{ padding: '0.4rem' }}>
             {VISIBILITY_OPTIONS.map((value) => (
               <option key={value} value={value}>
@@ -747,15 +768,7 @@ function LegacyCardsEditor() {
             ))}
           </select>
         </div>
-        <input name="redirectUrl" placeholder="外链地址（仅「外链跳转」时用）" style={{ padding: '0.4rem' }} />
-        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}>
-          <input type="checkbox" name="redirectProxy" defaultChecked />
-          代理加密下载地址（访问者不会收到原始 URL）
-        </label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}>
-          <input type="checkbox" name="oneTimeLinkEnabled" />
-          显示复制一次性下载链接按钮（仅外链卡片，有效期 1 小时）
-        </label>
+        <CardLinkFields card={null} />
         <button type="submit" className="primary" style={{ alignSelf: 'flex-start' }}>
           {newParentId ? `新增子卡片到「${parentTitle(newParentId)}」` : '新增卡片'}
         </button>
@@ -826,11 +839,6 @@ function LegacyCardsEditor() {
             />
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <select name="kind" defaultValue={selected.kind} style={{ padding: '0.4rem' }}>
-              <option value="container">套娃（可放子卡片）</option>
-              <option value="redirect">外链跳转</option>
-              <option value="resources">资源列表</option>
-            </select>
             <select name="visibility" defaultValue={selected.visibility} style={{ padding: '0.4rem' }}>
               {VISIBILITY_OPTIONS.map((value) => (
                 <option key={value} value={value}>
@@ -852,15 +860,7 @@ function LegacyCardsEditor() {
               ))}
             </select>
           </div>
-          <input name="redirectUrl" defaultValue={selected.redirectUrl ?? ''} placeholder="外链地址" style={{ padding: '0.4rem' }} />
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}>
-            <input type="checkbox" name="redirectProxy" defaultChecked={selected.redirectProxy} />
-            代理加密下载地址（访问者不会收到原始 URL）
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}>
-            <input type="checkbox" name="oneTimeLinkEnabled" defaultChecked={selected.oneTimeLinkEnabled} />
-            显示复制一次性下载链接按钮（仅外链卡片，有效期 1 小时）
-          </label>
+          <CardLinkFields card={selected} />
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <label style={{ fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
               宽
