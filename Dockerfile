@@ -8,12 +8,12 @@
 # AGPL note: the source tree is intentionally left in the image, which also
 # satisfies the "corresponding source" obligation for network users.
 #
-# Base image comes from a China-reachable Docker Hub mirror (DaoCloud syncs the
-# official library) because many self-hosted CN servers cannot pull
-# docker.io/library/node fast enough. Swap back to node:22-bookworm-slim if
-# your network has direct Hub access.
+# Base image defaults to official node:22-bookworm-slim so CI builds work
+# reliably anywhere. Self-hosted CN environments can override via
+# --build-arg NODE_IMAGE=docker.m.daocloud.io/library/node:22-bookworm-slim.
 
-FROM docker.m.daocloud.io/library/node:22-bookworm-slim
+ARG NODE_IMAGE=node:22-bookworm-slim
+FROM ${NODE_IMAGE}
 
 WORKDIR /app
 

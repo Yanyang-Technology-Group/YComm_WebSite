@@ -1,4 +1,4 @@
-name: Release
+name: Release & Deploy
 
 # 版本编号格式（与 Yanyang_WebSite 保持一致）：
 #   vYYYY.MM.DD.commits
@@ -6,8 +6,15 @@ name: Release
 # 例如：v2026.09.12.257
 #
 # 触发方式：
-#   1. push 到 main → 自动计算版本号并发布（tag + GHCR 镜像 + GitHub Release）
-#   2. 手动运行（workflow_dispatch）→ 用输入框强制指定版本，不填则自动计算
+#   1. push 到 main / master → 自动计算版本号、构建推送 GHCR、创建 Release 并 SSH 部署到生产服务器
+#   2. 手动运行（workflow_dispatch）→ 可指定版本号或跳过自动部署
+#
+# 生产部署所需 GitHub Secrets（公开仓库严禁写入任何服务器 IP 或连接凭据）：
+#   - SERVER_HOST          生产服务器地址
+#   - SERVER_SSH_USER      SSH 用户名
+#   - SERVER_SSH_PASSWORD  SSH 密码（或提供 SERVER_SSH_KEY 私钥）
+#   - SERVER_PORT          可选，SSH 端口（默认 22）
+#   - SERVER_DEPLOY_DIR    可选，部署目录（默认 /opt/ycomm）
 
 on:
   push:
@@ -18,13 +25,18 @@ on:
         description: '强制版本号（如 v2026.09.12.257），留空则自动计算'
         required: false
         default: ''
+      skip_deploy:
+        description: '跳过生产服务器自动部署'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   packages: write
 
 concurrency:
-  group: release
+  group: release-deploy
   cancel-in-progress: false
 
 jobs:
@@ -64,6 +76,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.resolve.outputs.version }}
+      image: ${{ steps.image.outputs.image }}
+      digest: ${{ steps.image-build.outputs.digest }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -184,3 +198,218 @@ jobs:
           else
             gh release create "$VERSION" --title "YComm $VERSION" --notes "$BODY" --latest
           fi
+
+  deploy:
+    name: Deploy to production
+    needs: release
+    if: ${{ !inputs.skip_deploy }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Deploy over SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_SSH_USER: ${{ secrets.SERVER_SSH_USER }}
+          SERVER_SSH_PASSWORD: ${{ secrets.SERVER_SSH_PASSWORD }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_DEPLOY_DIR: ${{ secrets.SERVER_DEPLOY_DIR }}
+          IMAGE_REPO: ${{ needs.release.outputs.image }}
+          IMAGE_VERSION: ${{ needs.release.outputs.version }}
+          IMAGE_DIGEST: ${{ needs.release.outputs.digest }}
+        run: |
+          set -euo pipefail
+
+          # Check required secrets in-step (job-level `if:` cannot read `secrets.*`).
+          if [ -z "${SERVER_HOST:-}" ] || [ -z "${SERVER_SSH_USER:-}" ] || { [ -z "${SERVER_SSH_PASSWORD:-}" ] && [ -z "${SERVER_SSH_KEY:-}" ]; }; then
+            echo "::notice::Deployment secrets are not configured; skipping production deploy."
+            exit 0
+          fi
+
+          if ! [[ "$IMAGE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid IMAGE_VERSION format."
+            exit 1
+          fi
+          if ! [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid IMAGE_DIGEST format."
+            exit 1
+          fi
+
+          PORT="${SERVER_PORT:-22}"
+          if ! [[ "$PORT" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid SERVER_PORT value."
+            exit 1
+          fi
+
+          DEPLOY_DIR="${SERVER_DEPLOY_DIR:-/opt/ycomm}"
+          IMAGE_REF="${IMAGE_REPO}:${IMAGE_VERSION}"
+          SSH_OPTS=(
+            -o StrictHostKeyChecking=no
+            -o UserKnownHostsFile=/dev/null
+            -o LogLevel=ERROR
+            -o ConnectTimeout=15
+            -o ServerAliveInterval=15
+            -o ServerAliveCountMax=4
+            -p "$PORT"
+          )
+
+          KEY_FILE=""
+          cleanup() {
+            if [ -n "$KEY_FILE" ] && [ -f "$KEY_FILE" ]; then
+              rm -f "$KEY_FILE"
+            fi
+          }
+          trap cleanup EXIT
+
+          run_remote() {
+            if [ -n "${SERVER_SSH_PASSWORD:-}" ]; then
+              SSHPASS="$SERVER_SSH_PASSWORD" sshpass -e ssh \
+                "${SSH_OPTS[@]}" \
+                -o PubkeyAuthentication=no \
+                -o PreferredAuthentications=password,keyboard-interactive \
+                "${SERVER_SSH_USER}@${SERVER_HOST}" \
+                "$@"
+            else
+              ssh \
+                "${SSH_OPTS[@]}" \
+                -o BatchMode=yes \
+                -i "$KEY_FILE" \
+                "${SERVER_SSH_USER}@${SERVER_HOST}" \
+                "$@"
+            fi
+          }
+
+          if [ -n "${SERVER_SSH_PASSWORD:-}" ]; then
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq sshpass >/dev/null
+          else
+            KEY_FILE="$(mktemp)"
+            chmod 600 "$KEY_FILE"
+            printf '%s\n' "$SERVER_SSH_KEY" > "$KEY_FILE"
+          fi
+
+          echo "Deploying ${IMAGE_VERSION}..."
+          run_remote bash -s -- "$IMAGE_REF" "$IMAGE_REPO" "$IMAGE_VERSION" "$IMAGE_DIGEST" "$DEPLOY_DIR" <<'REMOTE_EOF'
+          set -euo pipefail
+          umask 077
+
+          IMAGE_REF="$1"
+          IMAGE_REPO="$2"
+          IMAGE_VERSION="$3"
+          IMAGE_DIGEST="$4"
+          DEPLOY_DIR="$5"
+
+          exec 9>/run/lock/ycomm-deploy.lock
+          flock -w 120 9
+
+          cd "$DEPLOY_DIR"
+
+          PREV_IMAGE=""
+          if [ -f .env ]; then
+            PREV_IMAGE="$(awk -F= '/^YCOMM_IMAGE=/{sub(/^YCOMM_IMAGE=/, ""); print; exit}' .env || true)"
+          fi
+          WEB_CID="$(docker compose ps -q web 2>/dev/null || true)"
+          PREV_IMAGE_ID=""
+          if [ -n "$WEB_CID" ]; then
+            PREV_IMAGE_ID="$(docker inspect --format '{{.Image}}' "$WEB_CID" 2>/dev/null || true)"
+            if [ -z "$PREV_IMAGE" ]; then
+              PREV_IMAGE="$(docker inspect --format '{{.Config.Image}}' "$WEB_CID" 2>/dev/null || true)"
+            fi
+          fi
+
+          prune_old_ycomm_images() {
+            local keep_a="$1" keep_b="${2:-}" img_id
+            while IFS= read -r img_id; do
+              [ -n "$img_id" ] || continue
+              if [ "$img_id" = "$keep_a" ] || [ -n "$keep_b" -a "$img_id" = "$keep_b" ]; then
+                continue
+              fi
+              docker image rm -f "$img_id" >/dev/null 2>&1 || true
+            done < <(
+              docker image ls --no-trunc --format '{{.Repository}} {{.ID}}' |
+                awk -v repo="$IMAGE_REPO" '$1 == repo || $1 == "ycomm-web" { print $2 }' |
+                sort -u
+            )
+          }
+
+          FREE_MIB="$(df -Pm /var/lib/docker | awk 'NR==2 { print $4 }')"
+          if [[ "$FREE_MIB" =~ ^[0-9]+$ ]] && (( FREE_MIB < 2048 )); then
+            echo "Low disk space (${FREE_MIB} MiB free); pruning older ycomm-web images..."
+            prune_old_ycomm_images "$PREV_IMAGE_ID"
+          fi
+
+          echo "Pulling ${IMAGE_VERSION} from GHCR..."
+          if ! docker pull --quiet --platform linux/amd64 "$IMAGE_REF" >/dev/null 2>&1; then
+            echo "Tag pull lagged; pulling by digest..."
+            docker pull --quiet --platform linux/amd64 "${IMAGE_REPO}@${IMAGE_DIGEST}" >/dev/null
+            docker tag "${IMAGE_REPO}@${IMAGE_DIGEST}" "$IMAGE_REF"
+          fi
+
+          DIGEST_MATCH="$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE_REF" | grep -F "$IMAGE_DIGEST" || true)"
+          if [ -z "$DIGEST_MATCH" ]; then
+            echo "Pulled image does not match expected digest; aborting before restart." >&2
+            exit 1
+          fi
+
+          PG_CID="$(docker compose ps -q postgres)"
+          if [ -z "$PG_CID" ] || [ "$(docker inspect --format '{{.State.Health.Status}}' "$PG_CID")" != "healthy" ]; then
+            echo "PostgreSQL container is not healthy; aborting deploy." >&2
+            exit 1
+          fi
+
+          mkdir -p backups
+          chmod 700 backups
+          BACKUP_FILE="backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).dump"
+          echo "Creating pre-deploy database backup..."
+          docker compose exec -T postgres sh -ec \
+            'exec pg_dump --format=custom --no-password --username "$POSTGRES_USER" --dbname "$POSTGRES_DB"' > "$BACKUP_FILE"
+          if [ ! -s "$BACKUP_FILE" ]; then
+            rm -f "$BACKUP_FILE"
+            echo "Database backup is empty; aborting deploy." >&2
+            exit 1
+          fi
+          ls -1t backups/pre-deploy-*.dump 2>/dev/null | tail -n +6 | xargs -r rm -f
+
+          write_env_image() {
+            local target="$1" tmp
+            tmp="$(mktemp .env.XXXXXX)"
+            if [ -f .env ]; then
+              grep -v '^YCOMM_IMAGE=' .env > "$tmp" || true
+            fi
+            printf 'YCOMM_IMAGE=%s\n' "$target" >> "$tmp"
+            chmod 600 "$tmp"
+            mv -fT "$tmp" .env
+          }
+
+          check_health() {
+            local attempt
+            for attempt in 1 2 3 4 5 6; do
+              if python3 -c "import json, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:3000/api/healthz', timeout=5); d = json.loads(r.read().decode()); assert r.status == 200 and d.get('ok') is True and d.get('service') == 'ycomm' and d.get('db') == 'up'"; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
+
+          write_env_image "$IMAGE_REF"
+          echo "Recreating web container..."
+          if ! docker compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 120 web || ! check_health; then
+            echo "New version failed startup or healthz check; showing recent logs..." >&2
+            docker compose logs --tail 40 web >&2 || true
+            if [ -n "$PREV_IMAGE" ]; then
+              echo "Rolling back to previous image..." >&2
+              write_env_image "$PREV_IMAGE"
+              docker compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 120 web || true
+              check_health || true
+            fi
+            exit 1
+          fi
+
+          NEW_CID="$(docker compose ps -q web)"
+          NEW_IMAGE_ID="$(docker inspect --format '{{.Image}}' "$NEW_CID")"
+          prune_old_ycomm_images "$NEW_IMAGE_ID" "$PREV_IMAGE_ID"
+
+          echo "Deployed ${IMAGE_VERSION} successfully; healthz OK"
+          REMOTE_EOF
