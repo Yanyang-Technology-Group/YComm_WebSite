@@ -340,9 +340,9 @@ jobs:
           fi
 
           echo "Pulling ${IMAGE_VERSION} from GHCR..."
-          if ! docker pull --quiet --platform linux/amd64 "$IMAGE_REF" >/dev/null 2>&1; then
+          if ! docker pull --quiet --platform linux/amd64 "$IMAGE_REF" </dev/null >/dev/null 2>&1; then
             echo "Tag pull lagged; pulling by digest..."
-            docker pull --quiet --platform linux/amd64 "${IMAGE_REPO}@${IMAGE_DIGEST}" >/dev/null
+            docker pull --quiet --platform linux/amd64 "${IMAGE_REPO}@${IMAGE_DIGEST}" </dev/null >/dev/null
             docker tag "${IMAGE_REPO}@${IMAGE_DIGEST}" "$IMAGE_REF"
           fi
 
@@ -363,7 +363,8 @@ jobs:
           BACKUP_FILE="backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).dump"
           echo "Creating pre-deploy database backup..."
           docker compose exec -T postgres sh -ec \
-            'exec pg_dump --format=custom --no-password --username "$POSTGRES_USER" --dbname "$POSTGRES_DB"' > "$BACKUP_FILE"
+            'exec pg_dump --format=custom --no-password --username "$POSTGRES_USER" --dbname "$POSTGRES_DB"' \
+            </dev/null > "$BACKUP_FILE"
           if [ ! -s "$BACKUP_FILE" ]; then
             rm -f "$BACKUP_FILE"
             echo "Database backup is empty; aborting deploy." >&2
@@ -395,13 +396,13 @@ jobs:
 
           write_env_image "$IMAGE_REF"
           echo "Recreating web container..."
-          if ! docker compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 120 web || ! check_health; then
+          if ! docker compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 120 web </dev/null || ! check_health; then
             echo "New version failed startup or healthz check; showing recent logs..." >&2
-            docker compose logs --tail 40 web >&2 || true
+            docker compose logs --tail 40 web </dev/null >&2 || true
             if [ -n "$PREV_IMAGE" ]; then
               echo "Rolling back to previous image..." >&2
               write_env_image "$PREV_IMAGE"
-              docker compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 120 web || true
+              docker compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 120 web </dev/null || true
               check_health || true
             fi
             exit 1
