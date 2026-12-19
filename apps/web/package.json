@@ -5,19 +5,17 @@
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "dev": "NODE_ENV=development tsx server.ts --dev",
+    "dev": "node --import tsx server.ts --dev",
     "build": "next build",
-    "start": "NODE_ENV=production tsx server.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "start": "node --import tsx server.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@extrastu/nuphy-ui": "^0.3.0",
-    "@next/env": "^16.3.4",
+    "@heroui/react": "^3.2.9",
+    "@heroui/styles": "^3.2.9",
     "@ycomm/api": "*",
     "@ycomm/config": "*",
     "@ycomm/kernel": "*",
-    "daisyui": "^5.8.1",
-    "dompurify": "^3.4.17",
     "lucide-react": "^0.577.0",
     "next": "^16.3.4",
     "react": "^19.3.0",
@@ -25,8 +23,12 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "tailwindcss": "^4.3.3"
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "postcss": "^8.5.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.0.0",
+    "typescript": "^5.9.0"
   }
 }

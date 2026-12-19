@@ -1,24 +1,46 @@
-import Link from 'next/link';
-import { getSiteBranding } from '@ycomm/config';
+import { serverApiGet } from '../lib/server-api';
+import type { BoardItem, DownloadCardItem, TopicItem } from '../lib/types';
+import { HomeClient, type HomeTopicEntry } from '../components/HomeClient';
 
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const branding = getSiteBranding();
+  const [boardsRes, cardsRes] = await Promise.all([
+    serverApiGet<{ boards: BoardItem[] }>('/api/forum/boards'),
+    serverApiGet<{ cards: DownloadCardItem[] }>('/api/downloads/cards'),
+  ]);
+
+  const boards = boardsRes?.boards ?? [];
+  const allCards = cardsRes?.cards ?? [];
+  const topCards = allCards.filter((card) => !card.parentId).sort((a, b) => a.position - b.position);
+
+  const topicLists = await Promise.all(
+    boards.slice(0, 6).map(async (board) => {
+      const res = await serverApiGet<{ topics: TopicItem[]; total: number }>(
+        `/api/forum/boards/${encodeURIComponent(board.slug)}/topics?limit=5`,
+      );
+      return (res?.topics ?? []).map((topic) => ({
+        boardSlug: board.slug,
+        boardName: board.name,
+        topic,
+      }));
+    }),
+  );
+
+  const recentTopics: HomeTopicEntry[] = topicLists
+    .flat()
+    .sort((a, b) => {
+      if (a.topic.is_pinned !== b.topic.is_pinned) return a.topic.is_pinned ? -1 : 1;
+      return new Date(b.topic.created_at).getTime() - new Date(a.topic.created_at).getTime();
+    })
+    .slice(0, 12);
+
   return (
-    <div className="hero">
-      <span className="hero-kicker">自托管社区 · 论坛与资源下载</span>
-      <h1 className="hero-title">{branding.name}</h1>
-      <p className="hero-tagline">{branding.tagline}</p>
-      <p className="hero-desc">{branding.description}</p>
-      <div className="hero-actions">
-        <Link href="/forum" className="hero-btn primary">
-          进入论坛
-        </Link>
-        <Link href="/downloads" className="hero-btn">
-          浏览下载区
-        </Link>
-      </div>
-    </div>
+    <HomeClient
+      announcement=""
+      boards={boards}
+      recentTopics={recentTopics}
+      topCards={topCards}
+    />
   );
 }

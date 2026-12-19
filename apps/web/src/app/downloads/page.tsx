@@ -1,20 +1,40 @@
-import type { Metadata } from 'next';
-import { apiGet } from '../../lib/server-api';
-import { CardGrid, type PublicCard } from '../../components/card-grid';
+import { DEFAULT_PAGE_SIZE } from '../../lib/constants';
+import { serverApiGet } from '../../lib/server-api';
+import type {
+  DownloadCardItem,
+  DownloadCategoryItem,
+  DownloadResourceListItem,
+} from '../../lib/types';
+import { DownloadsClient } from '../../components/DownloadsClient';
 
-export const metadata: Metadata = { title: '下载区' };
 export const dynamic = 'force-dynamic';
 
-export default async function DownloadsPage() {
-  const result = await apiGet<{ cards: PublicCard[] }>('/api/downloads/cards');
-  const cards: PublicCard[] = result.data?.cards ?? [];
-  const roots = cards.filter((card) => card.parentId === null);
+export default async function DownloadsPage(props: {
+  searchParams: Promise<{ category?: string }>;
+}) {
+  const { category } = await props.searchParams;
+  const [cardsRes, categoriesRes] = await Promise.all([
+    serverApiGet<{ cards: DownloadCardItem[] }>('/api/downloads/cards'),
+    serverApiGet<{ categories: DownloadCategoryItem[] }>('/api/downloads/categories'),
+  ]);
+
+  const categories = categoriesRes?.categories ?? [];
+  const activeCategory = category ? categories.find((c) => c.slug === category) : undefined;
+  const resourcesUrl = `/api/downloads/resources?offset=0&limit=${DEFAULT_PAGE_SIZE}${
+    activeCategory ? `&categoryId=${encodeURIComponent(activeCategory.id)}` : ''
+  }`;
+  const resourcesRes = await serverApiGet<{
+    resources: DownloadResourceListItem[];
+    total: number;
+  }>(resourcesUrl);
 
   return (
-    <div>
-      <h1 className="page-title">下载区</h1>
-      {!result.ok && <p className="muted">无法加载卡片（可能需登录）</p>}
-      {roots.length === 0 ? <p className="muted">暂无内容，等管理员配置。</p> : <CardGrid cards={roots} />}
-    </div>
+    <DownloadsClient
+      cards={cardsRes?.cards ?? []}
+      categories={categories}
+      initialResources={resourcesRes?.resources ?? []}
+      initialTotal={resourcesRes?.total ?? 0}
+      initialCategorySlug={activeCategory?.slug ?? null}
+    />
   );
 }

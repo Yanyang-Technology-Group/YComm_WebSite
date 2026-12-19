@@ -1,19 +1,10 @@
-import type { Metadata } from 'next';
-import { captchaConfig } from '@ycomm/kernel';
-import { AuthForm } from '../../components/auth-form';
+import { ResetPasswordForm } from '../../components/AuthForms';
 
-export const metadata: Metadata = { title: '设置新密码' };
+export const dynamic = 'force-dynamic';
 
-export default async function ResetPasswordPage({
-  searchParams,
-}: {
+export default async function ResetPasswordPage(props: {
   searchParams: Promise<{ token?: string }>;
 }) {
-  const { token } = await searchParams;
-  const captcha = captchaConfig();
-  return (
-    <div style={{ maxWidth: 480, margin: '0 auto' }}>
-      <AuthForm kind="reset" token={token} captcha={captcha} />
-    </div>
-  );
+  const { token } = await props.searchParams;
+  return <ResetPasswordForm initialToken={token} />;
 }

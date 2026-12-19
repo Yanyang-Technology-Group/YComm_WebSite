@@ -1,42 +1,52 @@
-import type { Metadata } from 'next';
-import { apiGet } from '../../../lib/server-api';
-import { NewTopicFab } from '../../../components/forum-form';
-import { TopicRow, type TopicRowData } from '../../../components/topic-row';
-import { PageBack } from '../../../components/page-back';
+import Link from 'next/link';
+import { Button } from '@heroui/react';
+import { DEFAULT_PAGE_SIZE } from '../../../lib/constants';
+import { serverApiGet } from '../../../lib/server-api';
+import type { BoardItem, TopicItem } from '../../../lib/types';
+import { ForumBoardClient } from '../../../components/ForumBoardClient';
 
-export const metadata: Metadata = { title: '版块' };
 export const dynamic = 'force-dynamic';
 
-interface BoardDetail {
-  slug: string;
-  name: string;
-  description: string;
-}
+export default async function ForumBoardPage(props: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ offset?: string }>;
+}) {
+  const { slug } = await props.params;
+  const { offset: rawOffset } = await props.searchParams;
+  const offset = Math.max(0, Number.parseInt(rawOffset ?? '0', 10) || 0);
 
-export default async function BoardPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
+  const boardsRes = await serverApiGet<{ boards: BoardItem[] }>('/api/forum/boards');
+  const board = boardsRes?.boards.find((b) => b.slug === slug);
 
-  // Sequential: see apps/web/src/app/downloads/page.tsx (PGlite dev quirk).
-  const boardResult = await apiGet<{ boards: BoardDetail[] }>('/api/forum/boards');
-  const topicsResult = await apiGet<{ topics: TopicRowData[]; total: number }>(
-    `/api/forum/boards/${slug}/topics`,
+  if (!board) {
+    return (
+      <div className="flex flex-col items-start gap-4 py-12">
+        <h1 className="text-xl font-semibold">版块不存在或暂不可访问</h1>
+        <p className="text-sm text-muted">
+          该版块可能需要登录、绑定注册码或更高权限后查看。
+        </p>
+        <div className="flex gap-2">
+          <Link href="/forum">
+            <Button variant="secondary" size="sm">返回论坛</Button>
+          </Link>
+          <Link href="/login">
+            <Button variant="primary" size="sm">去登录</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const topicsRes = await serverApiGet<{ topics: TopicItem[]; total: number }>(
+    `/api/forum/boards/${encodeURIComponent(slug)}/topics?offset=${offset}&limit=${DEFAULT_PAGE_SIZE}`,
   );
 
-  const board = boardResult.data?.boards.find((entry) => entry.slug === slug);
-  const topics: TopicRowData[] = topicsResult.data?.topics ?? [];
-
   return (
-    <div>
-      <PageBack fallback="/forum" label="全部版块" />
-      <h1 className="page-title">{board?.name ?? slug}</h1>
-      {board && <p className="muted">{board.description}</p>}
-
-      {topics.length === 0 && <p className="muted">还没有主题，点左下角「发新主题」来发第一帖吧。</p>}
-      {topics.map((topic) => (
-        <TopicRow key={topic.id} topic={topic} slug={slug} />
-      ))}
-
-      <NewTopicFab boardSlug={slug} />
-    </div>
+    <ForumBoardClient
+      board={board}
+      initialTopics={topicsRes?.topics ?? []}
+      initialTotal={topicsRes?.total ?? 0}
+      initialOffset={offset}
+    />
   );
 }

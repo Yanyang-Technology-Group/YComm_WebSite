@@ -1,16 +1,46 @@
-import type { Metadata } from 'next';
-import { CONTACT, LEGAL_VERSION } from '@ycomm/config';
+import { CONTACT, getSiteBranding, LEGAL_VERSION } from '@ycomm/config';
 
-export const metadata: Metadata = { title: '隐私政策' };
+export const dynamic = 'force-dynamic';
 
-export default function PrivacyPage() {
-  return <article className="panel legal-document">
-    <h1>晏阳社区隐私政策</h1><p className="muted">版本 {LEGAL_VERSION} · 更新日期：2026 年 10 月 25 日</p>
-    <p>本政策说明晏阳社区如何处理你使用论坛、用户主页、通知和资源下载服务时涉及的个人信息。运营方为晏阳技术组。我们仅在提供服务、保障安全及履行法定义务所需的范围内处理信息。</p>
-    <h2>一、处理的信息和目的</h2><ul><li>账号信息：用户名、邮箱和密码验证数据，用于创建、验证和保护账号。</li><li>社区内容与互动：帖子、回复、点赞、关注及通知，用于展示社区功能并维护秩序。</li><li>安全日志：登录时间、设备信息和来源 IP，用于确认新设备、排查异常和防滥用；邮件中的 IP 属地在本站服务器使用离线数据库估算。</li><li>设置与技术信息：主题偏好、会话和必要的请求信息，用于记住设置、维持登录及运维。</li></ul>
-    <h2>二、存储、安全和共享</h2><p>我们采取访问控制、凭据加密和必要的安全措施，并在实现前述目的所需的期限内保存信息。邮件由部署方配置的邮件服务商投递；开源 IP 属地数据库在本站本地查询，不向地理位置查询网站发送 IP。除提供服务所必需、取得同意或法律要求外，不向无关第三方提供个人信息。</p>
-    <h2>三、你的权利</h2><p>你可以通过账号设置访问或修改可编辑资料、调整隐私与通知选项、管理登录设备以及申请注销账号。需要查询、更正、复制或删除其他个人信息时，请联系我们核验后处理。你可以撤回同意；撤回可能影响依赖该信息提供的功能。</p>
-    <h2>四、未成年人</h2><p>本站不以未满十四周岁的儿童为目标用户。我们会在注册流程识别年龄；如需处理儿童个人信息，会在取得监护人单独同意前限制账号使用。详情请阅读《儿童个人信息保护规则及监护人须知》。</p>
-    <h2>五、政策更新与联系</h2><p>政策更新会公布版本和生效日期。隐私或儿童个人信息事项请联系 <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>；一般情况下，我们将在核实身份后于 {CONTACT.responseWorkdays} 个工作日内回复。</p>
-  </article>;
+export default function PrivacyLegalPage() {
+  const site = getSiteBranding();
+
+  return (
+    <article className="mx-auto max-w-3xl">
+      <header className="border-b border-separator pb-5">
+        <p className="text-xs font-medium text-accent">协议版本 {LEGAL_VERSION}</p>
+        <h1 className="mt-1.5 text-2xl font-semibold tracking-tight">《晏阳隐私政策》</h1>
+        <p className="mt-2 text-sm text-muted">
+          说明 {site.name} 如何收集、使用、保护与删除你的个人信息。
+        </p>
+      </header>
+
+      <div className="prose-ycomm mt-6">
+        <h3>一、我们收集的信息</h3>
+        <ul>
+          <li>账号基础信息：用户名、电子邮箱、加密后的密码哈希、昵称、头像、简介与个人主页内容。</li>
+          <li>合规与安全信息：出生日期（用于未成年人保护判断）、监护人邮箱（如未满 14 周岁）、设备指纹摘要、登录会话与 IP 审计记录。</li>
+          <li>偏好与互动数据：主题配色与明暗模式、关注关系、隐私可见度设置、站内通知及发帖点赞记录。</li>
+        </ul>
+
+        <h3>二、信息使用目的</h3>
+        <p>
+          所收集信息仅用于提供账号认证、新设备风险确认、论坛与下载区权限判定、实时通知推送、违规治理与法律要求的审计留证，不用于向第三方出售或未经授权的商业营销。
+        </p>
+
+        <h3>三、你的控制权与账号注销</h3>
+        <p>
+          你可以在“个人控制台”随时调整个人主页、关注列表、粉丝列表的可见度以及是否允许被他人搜索。
+          若申请注销账号，须通过邮箱确认并进入 3 天冷静期；冷静期内重新登录可取消注销，期满后将转为永久注销并释放相关凭据。
+        </p>
+
+        <h3>四、联系隐私保护负责人</h3>
+        <p>
+          如需查询、更正、删除个人信息或反馈隐私问题，请联系{' '}
+          <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>，我们将在{' '}
+          {CONTACT.responseWorkdays} 个工作日内处理并回复。
+        </p>
+      </div>
+    </article>
+  );
 }

@@ -1,83 +1,45 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { headers } from 'next/headers';
-import { getSiteBranding } from '@ycomm/config';
-import { SessionNav } from '../components/session-nav';
-import { SiteNav } from '../components/site-nav';
-import { SearchBox } from '../components/search-box';
-import { ThemeSync } from '../components/theme-sync';
-import { GuestPrompt } from '../components/guest-prompt';
-import { PageTransition } from '../components/page-transition';
-import { VerificationGate } from '../components/verification-gate';
-import { DEFAULT_UI_STYLE, UI_STYLE_BOOT_SCRIPT } from '../lib/appearance';
-import { GLASS_BOOT_SCRIPT } from '../lib/glass-preference';
-import { LiquidGlassEffects } from '../components/liquid-glass';
-import { SiteFooter } from '../components/site-footer';
-import { ToastViewport } from '../components/toast-viewport';
-import './styles.css';
-
-/** 首帧前应用本地主题（避免闪白）；账号主题由 ThemeSync 登录后校正。 */
-const THEME_BOOT_SCRIPT = `(function(){try{var c=localStorage.getItem('ycomm_theme_colour')||'azure';var m=localStorage.getItem('ycomm_theme_mode')||'auto';var r=document.documentElement;r.dataset.themeColour=(c==='none'?'slate':c);r.dataset.themeMode=m;}catch(e){}})();`;
+import type { ReactNode } from 'react';
+import './globals.css';
+import { getPublicSiteConfig, serverApiGet } from '../lib/server-api';
+import { THEME_INIT_SCRIPT } from '../lib/theme';
+import type { BoardItem, DownloadCategoryItem } from '../lib/types';
+import { AppProviders } from '../components/AppProviders';
+import { AppShell } from '../components/AppShell';
 
 export const dynamic = 'force-dynamic';
 
-/** footer 的版本号：yyyy.mm.dd.commits，构建期注入（见 next.config.ts）。 */
-const appVersion = process.env.NEXT_PUBLIC_APP_VERSION?.trim() || 'dev';
-
 export async function generateMetadata(): Promise<Metadata> {
-  const branding = getSiteBranding();
+  const config = getPublicSiteConfig();
   return {
     title: {
-      // 晏阳社区 / 晏阳社区 | 论坛 / 晏阳社区 | 下载区 …
-      default: branding.name,
-      template: `${branding.name} | %s`,
+      default: `${config.name} — ${config.tagline}`,
+      template: `%s · ${config.name}`,
     },
-    description: branding.description,
+    description: config.description,
   };
 }
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const branding = getSiteBranding();
-  // CSP 的 nonce 由 middleware 逐请求生成；Next 会自动把它加到自己的内联脚本上，
-  // 我们自己注入的这几段启动脚本必须手动带上，否则会被 CSP 拦掉。
-  const nonce = (await headers()).get('x-nonce') ?? undefined;
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const config = getPublicSiteConfig();
+  const [boardsRes, categoriesRes] = await Promise.all([
+    serverApiGet<{ boards: BoardItem[] }>('/api/forum/boards'),
+    serverApiGet<{ categories: DownloadCategoryItem[] }>('/api/downloads/categories'),
+  ]);
 
   return (
-    <html lang="zh-CN" data-theme-colour="azure" data-theme-mode="auto" data-ui-style={DEFAULT_UI_STYLE} suppressHydrationWarning>
-      <body>
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: UI_STYLE_BOOT_SCRIPT }} />
-        {/* 主题：先按本地缓存上色，登录后按账号主题校正（按账号生效） */}
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: GLASS_BOOT_SCRIPT }} />
-        <LiquidGlassEffects />
-        <ThemeSync />
-        {/* 切换页面 / 主题时的渐变幕布（CSS 驱动，见 globals.css） */}
-        <div className="anim-veil" aria-hidden="true" />
-        <header className="site-header">
-          <div className="site-header-inner">
-            <Link href="/" prefetch={false} className="brand">
-              <img src="/logo.png" alt={branding.name} className="logo" />
-              <span className="brand-name">{branding.name}</span>
-            </Link>
-            {/* 导航与登录态都由客户端直连 /api/auth/me 判定，保证与真实会话一致 */}
-            <SiteNav />
-            <SearchBox />
-            <span className="flex-spacer" />
-            <nav className="site-actions">
-              <SessionNav />
-            </nav>
-          </div>
-        </header>
-        <main className="site-main">
-          {/* 未验证邮箱 / 未确认新设备时，用引导页替代内容（服务端同样会 403 拦下） */}
-          <VerificationGate>
-            <PageTransition>{children}</PageTransition>
-          </VerificationGate>
-        </main>
-        <SiteFooter branding={branding} version={appVersion} />
-        <ToastViewport />
-        {/* 弹窗自身会先自检登录态（客户端），已登录不显示 */}
-        <GuestPrompt siteName={branding.name} />
+    <html lang="zh-CN" data-accent="azure" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen bg-background text-foreground antialiased">
+        <AppProviders
+          config={config}
+          initialBoards={boardsRes?.boards ?? []}
+          initialCategories={categoriesRes?.categories ?? []}
+        >
+          <AppShell>{children}</AppShell>
+        </AppProviders>
       </body>
     </html>
   );

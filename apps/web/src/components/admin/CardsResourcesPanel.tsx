@@ -1,0 +1,408 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import {
+  Button,
+  Chip,
+  Input,
+  Label,
+  ListBox,
+  Modal,
+  Select,
+  Separator,
+  Spinner,
+  Switch,
+  Table,
+  TextField,
+  toast,
+} from '@heroui/react';
+import { ArrowDown, ArrowUp, Check, Plus, Trash2, X } from 'lucide-react';
+import { apiFetch, getErrorMessage } from '../../lib/api-client';
+import { VISIBILITY_LABELS } from '../../lib/constants';
+import { formatDateTime } from '../../lib/format';
+import type { AdminCardItem, AdminResourceItem } from '../../lib/types';
+import { useApp } from '../AppProviders';
+
+export function CardsResourcesPanel() {
+  const { auth } = useApp();
+  const isOwner = auth?.user.role === 'owner';
+
+  const [cards, setCards] = useState<AdminCardItem[]>([]);
+  const [resources, setResources] = useState<AdminResourceItem[]>([]);
+  const [resourceStatus, setResourceStatus] = useState('all');
+  const [loading, setLoading] = useState(true);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<AdminCardItem | null>(null);
+  const [parentId, setParentId] = useState('');
+  const [title, setTitle] = useState('');
+  const [subtitle, setSubtitle] = useState('');
+  const [kind, setKind] = useState<'container' | 'redirect' | 'resources'>('container');
+  const [redirectUrl, setRedirectUrl] = useState('');
+  const [redirectProxy, setRedirectProxy] = useState(true);
+  const [oneTimeLinkEnabled, setOneTimeLinkEnabled] = useState(false);
+  const [visibility, setVisibility] = useState<'public' | 'login' | 'invite' | 'staff'>('public');
+  const [saving, setSaving] = useState(false);
+
+  const loadCards = async () => {
+    const res = await apiFetch<{ cards: AdminCardItem[] }>('/api/admin/cards');
+    setCards(res.cards ?? []);
+  };
+
+  const loadResources = async (status = resourceStatus) => {
+    const query = status === 'all' ? '?limit=30' : `?status=${encodeURIComponent(status)}&limit=30`;
+    const res = await apiFetch<{ resources: AdminResourceItem[] }>(`/api/admin/resources${query}`);
+    setResources(res.resources ?? []);
+  };
+
+  useEffect(() => {
+    void Promise.all([loadCards(), loadResources('all')])
+      .catch((err) => toast.danger(getErrorMessage(err)))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const openCreate = () => {
+    setEditing(null);
+    setParentId('');
+    setTitle('');
+    setSubtitle('');
+    setKind('container');
+    setRedirectUrl('');
+    setRedirectProxy(true);
+    setOneTimeLinkEnabled(false);
+    setVisibility('public');
+    setModalOpen(true);
+  };
+
+  const openEdit = (card: AdminCardItem) => {
+    setEditing(card);
+    setParentId(card.parentId ?? '');
+    setTitle(card.title);
+    setSubtitle(card.subtitle);
+    setKind(card.kind);
+    setRedirectUrl(card.redirectUrl ?? '');
+    setRedirectProxy(card.redirectProxy);
+    setOneTimeLinkEnabled(card.oneTimeLinkEnabled);
+    setVisibility(card.visibility);
+    setModalOpen(true);
+  };
+
+  const handleSave = async () => {
+    if (!title.trim()) {
+      toast.warning('请填写卡片标题');
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        parentId: parentId || null,
+        title: title.trim(),
+        subtitle: subtitle.trim(),
+        kind,
+        redirectUrl: kind === 'redirect' ? redirectUrl.trim() || null : null,
+        redirectProxy,
+        oneTimeLinkEnabled,
+        visibility,
+      };
+      if (editing) {
+        await apiFetch(`/api/admin/cards/${editing.id}`, { method: 'PATCH', body: payload });
+        toast.success('目录条目已更新');
+      } else {
+        await apiFetch('/api/admin/cards', { method: 'POST', body: payload });
+        toast.success('目录条目已创建');
+      }
+      setModalOpen(false);
+      await loadCards();
+    } catch (err) {
+      toast.danger(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMove = async (cardId: string, direction: 'up' | 'down') => {
+    try {
+      await apiFetch(`/api/admin/cards/${cardId}/move`, {
+        method: 'POST',
+        body: { direction },
+      });
+      await loadCards();
+    } catch (err) {
+      toast.danger(getErrorMessage(err));
+    }
+  };
+
+  const handleReview = async (cardId: string, decision: 'approve' | 'reject') => {
+    try {
+      await apiFetch(`/api/admin/cards/${cardId}/review`, {
+        method: 'POST',
+        body: { decision },
+      });
+      toast.success(decision === 'approve' ? '已审核通过' : '已驳回');
+      await loadCards();
+    } catch (err) {
+      toast.danger(getErrorMessage(err));
+    }
+  };
+
+  const handleDelete = async (cardId: string) => {
+    try {
+      await apiFetch(`/api/admin/cards/${cardId}`, { method: 'DELETE' });
+      toast.success('已删除目录条目');
+      await loadCards();
+    } catch (err) {
+      toast.danger(getErrorMessage(err));
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-10">
+        <Spinner size="sm" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-8">
+      <section className="flex flex-col gap-4">
+        <div className="flex items-center justify-between border-b border-separator pb-3">
+          <div>
+            <h2 className="text-base font-semibold">下载区目录树管理</h2>
+            <p className="text-xs text-muted">支持目录容器（container）、跳转下载（redirect）和资源库入口（resources）。</p>
+          </div>
+          <Button size="sm" variant="primary" onPress={openCreate}>
+            <Plus className="size-3.5" />
+            新建条目
+          </Button>
+        </div>
+
+        <Table variant="secondary">
+          <Table.ScrollContainer>
+            <Table.Content aria-label="下载目录条目">
+              <Table.Header>
+                <Table.Column isRowHeader>标题</Table.Column>
+                <Table.Column>类型</Table.Column>
+                <Table.Column>可见度</Table.Column>
+                <Table.Column>审核状态</Table.Column>
+                <Table.Column>排序</Table.Column>
+                <Table.Column className="text-right">操作</Table.Column>
+              </Table.Header>
+              <Table.Body>
+                {cards.map((card) => (
+                  <Table.Row key={card.id}>
+                    <Table.Cell>
+                      <div>
+                        <p className="text-sm font-medium">{card.title}</p>
+                        <p className="text-xs text-muted">
+                          {card.parentId ? `父级: ${card.parentId.slice(0, 8)}…` : '根目录'}
+                          {card.subtitle ? ` · ${card.subtitle}` : ''}
+                        </p>
+                      </div>
+                    </Table.Cell>
+                    <Table.Cell><Chip size="sm" variant="tertiary">{card.kind}</Chip></Table.Cell>
+                    <Table.Cell>
+                      <Chip size="sm" variant="soft">
+                        {VISIBILITY_LABELS[card.visibility] ?? card.visibility}
+                      </Chip>
+                    </Table.Cell>
+                    <Table.Cell>
+                      <Chip
+                        size="sm"
+                        variant="soft"
+                        color={card.status === 'approved' ? 'success' : card.status === 'pending' ? 'warning' : 'danger'}
+                      >
+                        {card.status}
+                      </Chip>
+                    </Table.Cell>
+                    <Table.Cell className="tabular-nums text-xs">{card.position}</Table.Cell>
+                    <Table.Cell className="text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <Button isIconOnly size="sm" variant="ghost" aria-label="上移" onPress={() => void handleMove(card.id, 'up')}>
+                          <ArrowUp className="size-3.5" />
+                        </Button>
+                        <Button isIconOnly size="sm" variant="ghost" aria-label="下移" onPress={() => void handleMove(card.id, 'down')}>
+                          <ArrowDown className="size-3.5" />
+                        </Button>
+                        {isOwner && card.status === 'pending' ? (
+                          <>
+                            <Button isIconOnly size="sm" variant="ghost" className="text-success" aria-label="通过" onPress={() => void handleReview(card.id, 'approve')}>
+                              <Check className="size-3.5" />
+                            </Button>
+                            <Button isIconOnly size="sm" variant="ghost" className="text-danger" aria-label="驳回" onPress={() => void handleReview(card.id, 'reject')}>
+                              <X className="size-3.5" />
+                            </Button>
+                          </>
+                        ) : null}
+                        <Button size="sm" variant="secondary" onPress={() => openEdit(card)}>编辑</Button>
+                        <Button isIconOnly size="sm" variant="ghost" className="text-danger" aria-label="删除" onPress={() => void handleDelete(card.id)}>
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </Table.Cell>
+                  </Table.Row>
+                ))}
+              </Table.Body>
+            </Table.Content>
+          </Table.ScrollContainer>
+        </Table>
+      </section>
+
+      <Separator />
+
+      <section className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">托管资源清单</h2>
+          <div className="flex gap-1.5">
+            {['all', 'published', 'pending_review', 'draft', 'archived'].map((s) => (
+              <Button
+                key={s}
+                size="sm"
+                variant={resourceStatus === s ? 'secondary' : 'ghost'}
+                onPress={() => {
+                  setResourceStatus(s);
+                  void loadResources(s);
+                }}
+              >
+                {s === 'all' ? '全部' : s}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        <Table variant="secondary">
+          <Table.ScrollContainer>
+            <Table.Content aria-label="下载资源列表">
+              <Table.Header>
+                <Table.Column isRowHeader>标题</Table.Column>
+                <Table.Column>版本</Table.Column>
+                <Table.Column>来源</Table.Column>
+                <Table.Column>状态</Table.Column>
+                <Table.Column>下载数</Table.Column>
+                <Table.Column>创建时间</Table.Column>
+              </Table.Header>
+              <Table.Body>
+                {resources.map((r) => (
+                  <Table.Row key={r.id}>
+                    <Table.Cell className="font-medium text-sm">{r.title}</Table.Cell>
+                    <Table.Cell className="text-xs text-muted">{r.versionLabel || '—'}</Table.Cell>
+                    <Table.Cell><Chip size="sm" variant="tertiary">{r.sourceType}</Chip></Table.Cell>
+                    <Table.Cell><Chip size="sm" variant="soft">{r.status}</Chip></Table.Cell>
+                    <Table.Cell className="tabular-nums text-xs">{r.downloadCount}</Table.Cell>
+                    <Table.Cell className="text-xs text-muted">{formatDateTime(r.createdAt, false)}</Table.Cell>
+                  </Table.Row>
+                ))}
+              </Table.Body>
+            </Table.Content>
+          </Table.ScrollContainer>
+        </Table>
+      </section>
+
+      <Modal.Backdrop isOpen={modalOpen} onOpenChange={setModalOpen}>
+        <Modal.Container size="md">
+          <Modal.Dialog>
+            <Modal.CloseTrigger />
+            <Modal.Header>
+              <Modal.Heading>{editing ? `编辑：${editing.title}` : '新建下载目录条目'}</Modal.Heading>
+            </Modal.Header>
+            <Modal.Body className="flex flex-col gap-4">
+              <TextField fullWidth>
+                <Label>标题</Label>
+                <Input variant="secondary" value={title} onChange={(e) => setTitle(e.target.value)} />
+              </TextField>
+              <TextField fullWidth>
+                <Label>副标题 / 简介</Label>
+                <Input variant="secondary" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} />
+              </TextField>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Select
+                  fullWidth
+                  selectedKey={kind}
+                  onSelectionChange={(k) => setKind(String(k) as typeof kind)}
+                >
+                  <Label>类型</Label>
+                  <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      <ListBox.Item id="container" textValue="目录容器">目录容器 (container)<ListBox.ItemIndicator /></ListBox.Item>
+                      <ListBox.Item id="redirect" textValue="跳转下载">跳转下载 (redirect)<ListBox.ItemIndicator /></ListBox.Item>
+                      <ListBox.Item id="resources" textValue="资源库入口">资源库入口 (resources)<ListBox.ItemIndicator /></ListBox.Item>
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+                <Select
+                  fullWidth
+                  selectedKey={visibility}
+                  onSelectionChange={(k) => setVisibility(String(k) as typeof visibility)}
+                >
+                  <Label>可见度</Label>
+                  <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      <ListBox.Item id="public" textValue="公开">公开<ListBox.ItemIndicator /></ListBox.Item>
+                      <ListBox.Item id="login" textValue="需登录">需登录<ListBox.ItemIndicator /></ListBox.Item>
+                      <ListBox.Item id="invite" textValue="需注册码">需注册码<ListBox.ItemIndicator /></ListBox.Item>
+                      <ListBox.Item id="staff" textValue="仅管理">仅管理<ListBox.ItemIndicator /></ListBox.Item>
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+              </div>
+              <Select
+                fullWidth
+                selectedKey={parentId || '__root__'}
+                onSelectionChange={(k) => setParentId(k === '__root__' ? '' : String(k))}
+              >
+                <Label>所属父级</Label>
+                <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    <ListBox.Item id="__root__" textValue="根目录">根目录<ListBox.ItemIndicator /></ListBox.Item>
+                    {cards
+                      .filter((c) => c.id !== editing?.id)
+                      .map((c) => (
+                        <ListBox.Item key={c.id} id={c.id} textValue={c.title}>
+                          {c.title}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+              {kind === 'redirect' ? (
+                <>
+                  <TextField fullWidth>
+                    <Label>跳转目标地址</Label>
+                    <Input
+                      variant="secondary"
+                      value={redirectUrl}
+                      onChange={(e) => setRedirectUrl(e.target.value)}
+                      placeholder="https://..."
+                    />
+                  </TextField>
+                  <Switch isSelected={redirectProxy} onChange={setRedirectProxy}>
+                    <Switch.Content>
+                      <Switch.Control><Switch.Thumb /></Switch.Control>
+                      <Label className="text-sm">使用服务器流式代理（隐藏源站地址）</Label>
+                    </Switch.Content>
+                  </Switch>
+                  <Switch isSelected={oneTimeLinkEnabled} onChange={setOneTimeLinkEnabled}>
+                    <Switch.Content>
+                      <Switch.Control><Switch.Thumb /></Switch.Control>
+                      <Label className="text-sm">允许生成一次性下载链接</Label>
+                    </Switch.Content>
+                  </Switch>
+                </>
+              ) : null}
+            </Modal.Body>
+            <Modal.Footer>
+              <Button variant="secondary" onPress={() => setModalOpen(false)}>取消</Button>
+              <Button variant="primary" isDisabled={saving} onPress={() => void handleSave()}>
+                {saving ? '保存中…' : '保存'}
+              </Button>
+            </Modal.Footer>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+    </div>
+  );
+}

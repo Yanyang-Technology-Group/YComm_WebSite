@@ -1,19 +1,10 @@
-import type { Metadata } from 'next';
-import { AccountDeletionConfirm } from '../../components/account-deletion-confirm';
+import { ConfirmDeleteAccountForm } from '../../components/AuthForms';
 
-export const metadata: Metadata = { title: '注销账号' };
 export const dynamic = 'force-dynamic';
 
-export default async function DeleteAccountPage({
-  searchParams,
-}: {
+export default async function DeleteAccountPage(props: {
   searchParams: Promise<{ token?: string }>;
 }) {
-  const { token } = await searchParams;
-  return (
-    <div style={{ maxWidth: 520, margin: '0 auto' }}>
-      <h1 className="page-title">注销账号</h1>
-      <AccountDeletionConfirm token={token} />
-    </div>
-  );
+  const { token } = await props.searchParams;
+  return <ConfirmDeleteAccountForm initialToken={token} />;
 }
