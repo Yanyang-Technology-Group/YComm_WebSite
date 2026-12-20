@@ -13,11 +13,9 @@ export default async function ForumIndexPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="border-b border-separator pb-5">
-        <h1 className="text-2xl font-semibold tracking-tight">社区论坛</h1>
-        <p className="mt-1.5 text-sm text-muted">
-          选择版块查看讨论、发布新主题或参与楼层回复。受限版块需登录或具备对应权限后可见。
-        </p>
+      <header className="flex items-baseline justify-between border-b border-separator pb-4">
+        <h1 className="text-2xl font-semibold tracking-tight">论坛</h1>
+        <span className="text-xs text-muted tabular-nums">{boards.length} 个版块</span>
       </header>
 
       {boards.length === 0 ? (

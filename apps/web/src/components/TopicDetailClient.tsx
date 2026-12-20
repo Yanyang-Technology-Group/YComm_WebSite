@@ -326,7 +326,7 @@ export function TopicDetailClient({
 
             {staff || isTopicAuthor ? (
               <Dropdown>
-                <Dropdown.Trigger aria-label="主题管理操作" className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface hover:bg-surface-secondary">
+                <Dropdown.Trigger aria-label="主题管理操作" className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-field bg-[var(--default)] text-foreground transition-colors hover:bg-[var(--default-hover)] md:h-8 md:w-8">
                   <MoreHorizontal className="size-4" />
                 </Dropdown.Trigger>
                 <Dropdown.Popover placement="bottom end">

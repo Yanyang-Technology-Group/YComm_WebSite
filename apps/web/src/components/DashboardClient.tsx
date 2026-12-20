@@ -13,18 +13,22 @@ import {
   Separator,
   Spinner,
   Switch,
-  Tabs,
   TextArea,
   TextField,
   toast,
 } from '@heroui/react';
 import {
   ExternalLink,
+  FileText,
   Github,
   Laptop,
+  Palette,
+  Shield,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
   Upload,
+  User as UserIcon,
 } from 'lucide-react';
 import { apiFetch, apiUpload, getErrorMessage } from '../lib/api-client';
 import {
@@ -33,7 +37,7 @@ import {
   THEME_COLOURS,
   THEME_MODES,
 } from '../lib/constants';
-import { formatDateTime, formatRelativeTime } from '../lib/format';
+import { formatDateTime, formatRelativeTime, isStaff } from '../lib/format';
 import type {
   ActiveSessionItem,
   NotificationPreferences,
@@ -44,6 +48,7 @@ import type {
 import { useApp } from './AppProviders';
 import { CaptchaWidget } from './CaptchaWidget';
 import { MarkdownEditor } from './MarkdownEditor';
+import { SectionDrawerLayout, type DrawerSectionItem } from './SectionDrawerLayout';
 import { UserAvatar, UserBadgeChips } from './UserIdentity';
 
 interface MyTopicRow {
@@ -417,8 +422,26 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
     }
   };
 
-  return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+  const drawerItems: DrawerSectionItem[] = [
+    { id: 'profile', label: '资料与隐私', icon: <UserIcon className="size-4" /> },
+    { id: 'appearance', label: '外观与通知', icon: <Palette className="size-4" /> },
+    { id: 'content', label: '我的内容', icon: <FileText className="size-4" /> },
+    { id: 'security', label: '安全与设备', icon: <Shield className="size-4" /> },
+  ];
+
+  const drawerLinks = [
+    {
+      href: `/users/${encodeURIComponent(profile.username)}`,
+      label: '公开主页',
+      icon: <UserIcon className="size-4" />,
+    },
+    ...(isStaff(profile.role)
+      ? [{ href: '/admin', label: '管理后台', icon: <ShieldCheck className="size-4" /> }]
+      : []),
+  ];
+
+  const topHeader = (
+    <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-3 border-b border-separator pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3.5">
           <UserAvatar
@@ -429,7 +452,7 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
           />
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-semibold tracking-tight">{profile.displayName}</h1>
+              <span className="text-xl font-semibold tracking-tight">{profile.displayName}</span>
               <UserBadgeChips role={profile.role} level={profile.level} showMemberRole />
             </div>
             <p className="text-sm text-muted">
@@ -437,12 +460,6 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
             </p>
           </div>
         </div>
-        <Link href={`/users/${encodeURIComponent(profile.username)}`}>
-          <Button size="sm" variant="secondary">
-            查看公开主页
-            <ExternalLink className="size-3.5" />
-          </Button>
-        </Link>
       </header>
 
       {bindBanner ? (
@@ -486,34 +503,21 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
           </Alert.Content>
         </Alert>
       ) : null}
+    </div>
+  );
 
-      <Tabs
-        selectedKey={tab}
-        onSelectionChange={(k) => handleTabChange(String(k) as typeof tab)}
-      >
-        <Tabs.ListContainer>
-          <Tabs.List aria-label="控制台分页">
-            <Tabs.Tab id="profile">
-              资料与隐私
-              <Tabs.Indicator />
-            </Tabs.Tab>
-            <Tabs.Tab id="appearance">
-              外观与通知
-              <Tabs.Indicator />
-            </Tabs.Tab>
-            <Tabs.Tab id="content">
-              我的内容
-              <Tabs.Indicator />
-            </Tabs.Tab>
-            <Tabs.Tab id="security">
-              安全与设备
-              <Tabs.Indicator />
-            </Tabs.Tab>
-          </Tabs.List>
-        </Tabs.ListContainer>
-
-        {/* 资料与隐私 */}
-        <Tabs.Panel id="profile" className="flex flex-col gap-6 pt-5">
+  return (
+    <SectionDrawerLayout
+      title="个人中心"
+      activeId={tab}
+      items={drawerItems}
+      links={drawerLinks}
+      onSelect={(next) => handleTabChange(next as typeof tab)}
+      topHeader={topHeader}
+    >
+      {/* 资料与隐私 */}
+      {tab === 'profile' ? (
+        <div className="flex flex-col gap-6">
           <div className="flex flex-wrap items-center gap-4 border-b border-separator pb-5">
             <UserAvatar
               name={displayName || profile.username}
@@ -629,15 +633,14 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
               {savingProfile ? '保存中…' : '保存资料与隐私设置'}
             </Button>
           </div>
-        </Tabs.Panel>
+        </div>
+      ) : null}
 
-        {/* 外观与通知 */}
-        <Tabs.Panel id="appearance" className="flex flex-col gap-6 pt-5">
+      {/* 外观与通知 */}
+      {tab === 'appearance' ? (
+        <div className="flex flex-col gap-6">
           <section className="flex flex-col gap-3 border-b border-separator pb-6">
             <h2 className="text-base font-semibold">主题色与明暗模式</h2>
-            <p className="text-xs text-muted">
-              与后端账号偏好实时同步，支持 7 套 OKLCH 主题色和跟随系统明暗。
-            </p>
             <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {THEME_COLOURS.map((item) => (
                 <Button
@@ -703,10 +706,12 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
               </div>
             )}
           </section>
-        </Tabs.Panel>
+        </div>
+      ) : null}
 
-        {/* 我的内容 */}
-        <Tabs.Panel id="content" className="flex flex-col gap-8 pt-5">
+      {/* 我的内容 */}
+      {tab === 'content' ? (
+        <div className="flex flex-col gap-8">
           {loadingContent ? (
             <div className="flex justify-center py-10"><Spinner size="sm" /></div>
           ) : (
@@ -790,10 +795,12 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
               </section>
             </>
           )}
-        </Tabs.Panel>
+        </div>
+      ) : null}
 
-        {/* 安全与设备 */}
-        <Tabs.Panel id="security" className="flex flex-col gap-8 pt-5">
+      {/* 安全与设备 */}
+      {tab === 'security' ? (
+        <div className="flex flex-col gap-8">
           {/* 密码 */}
           <section className="flex flex-col gap-3 border-b border-separator pb-6">
             <h2 className="text-base font-semibold">
@@ -823,7 +830,6 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
               </TextField>
               <div>
                 <Button
-                  size="sm"
                   variant="primary"
                   isDisabled={busyAction === 'password' || !newPassword}
                   onPress={() => void handlePasswordSubmit()}
@@ -850,7 +856,6 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
               </TextField>
               <div>
                 <Button
-                  size="sm"
                   variant="secondary"
                   isDisabled={busyAction === 'email' || !newEmail.trim()}
                   onPress={() => void handleChangeEmail()}
@@ -879,7 +884,6 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
                   </TextField>
                   <div>
                     <Button
-                      size="sm"
                       variant="secondary"
                       isDisabled={busyAction === 'invite' || !inviteCode.trim()}
                       onPress={() => void handleBindInvite()}
@@ -1027,7 +1031,6 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
             <CaptchaWidget onTokenChange={setDeleteCaptcha} resetSignal={deleteCaptchaReset} />
             <div>
               <Button
-                size="sm"
                 variant="danger"
                 isDisabled={busyAction === 'delete' || profile.state === 'deleting'}
                 onPress={() => void handleRequestDeletion()}
@@ -1036,8 +1039,8 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
               </Button>
             </div>
           </section>
-        </Tabs.Panel>
-      </Tabs>
-    </div>
+        </div>
+      ) : null}
+    </SectionDrawerLayout>
   );
 }

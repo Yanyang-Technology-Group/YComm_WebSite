@@ -55,11 +55,6 @@ export function SettingsPanel() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="border-b border-separator pb-3">
-        <h2 className="text-base font-semibold">站点设置与违禁词</h2>
-        <p className="text-xs text-muted">实时开关写入数据库 settings 表，保存后立即生效。</p>
-      </div>
-
       <div className="divide-y divide-separator border-b border-separator">
         {FEATURE_SETTING_LABELS.filter((item) => item.type === 'boolean').map((item) => (
           <div key={item.key} className="flex items-center justify-between gap-4 py-3.5">
@@ -93,7 +88,6 @@ export function SettingsPanel() {
         </TextField>
         <div>
           <Button
-            size="sm"
             variant="primary"
             isDisabled={savingKey === 'announcement'}
             onPress={() => void saveSetting('announcement', announcement.trim())}
@@ -116,7 +110,6 @@ export function SettingsPanel() {
         </TextField>
         <div>
           <Button
-            size="sm"
             variant="primary"
             isDisabled={savingKey === 'bannedWords'}
             onPress={() => {

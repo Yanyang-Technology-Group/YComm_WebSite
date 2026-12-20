@@ -85,9 +85,8 @@ export function ApiKeysPanel() {
   return (
     <div className="flex flex-col gap-6">
       <div className="border-b border-separator pb-5">
-        <h2 className="text-base font-semibold">开放 API 密钥（仅站长）</h2>
-        <p className="mt-1 text-xs text-muted">
-          使用 <code>Authorization: Bearer ycomm_...</code> 调用接口。明文仅在创建时展示一次。
+        <p className="text-xs text-muted">
+          明文仅在创建时展示一次。
         </p>
 
         <div className="mt-4 flex flex-wrap items-end gap-3">
@@ -111,7 +110,7 @@ export function ApiKeysPanel() {
               onChange={(e) => setExpiresInDays(e.target.value)}
             />
           </TextField>
-          <div className="pb-2">
+          <div className="flex h-10 items-center md:h-9">
             <Switch isSelected={readOnly} onChange={setReadOnly}>
               <Switch.Content>
                 <Switch.Control><Switch.Thumb /></Switch.Control>
@@ -119,8 +118,8 @@ export function ApiKeysPanel() {
               </Switch.Content>
             </Switch>
           </div>
-          <Button variant="primary" size="sm" isDisabled={creating} onPress={() => void handleCreate()}>
-            <Plus className="size-3.5" />
+          <Button variant="primary" isDisabled={creating} onPress={() => void handleCreate()}>
+            <Plus className="size-4" />
             创建密钥
           </Button>
         </div>

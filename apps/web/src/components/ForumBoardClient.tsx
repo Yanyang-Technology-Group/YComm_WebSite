@@ -7,6 +7,7 @@ import {
   Breadcrumbs,
   Button,
   Chip,
+  Drawer,
   Input,
   Label,
   Modal,
@@ -21,6 +22,7 @@ import {
   Heart,
   Lock,
   MessageSquare,
+  PanelLeftOpen,
   PenSquare,
   Pin,
 } from 'lucide-react';
@@ -53,7 +55,9 @@ export function ForumBoardClient({
   initialOffset,
 }: ForumBoardClientProps) {
   const router = useRouter();
-  const { auth } = useApp();
+  const { auth, boards } = useApp();
+
+  const [boardsDrawerOpen, setBoardsDrawerOpen] = useState(false);
 
   const [topics, setTopics] = useState<TopicItem[]>(initialTopics);
   const [total, setTotal] = useState(initialTotal);
@@ -152,10 +156,70 @@ export function ForumBoardClient({
 
   return (
     <div className="flex flex-col gap-6">
-      <Breadcrumbs>
-        <Breadcrumbs.Item onPress={() => router.push('/forum')}>论坛</Breadcrumbs.Item>
-        <Breadcrumbs.Item>{board.name}</Breadcrumbs.Item>
-      </Breadcrumbs>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            onPress={() => setBoardsDrawerOpen(true)}
+          >
+            <PanelLeftOpen className="size-4" />
+            <span>切换版块</span>
+          </Button>
+          <Breadcrumbs>
+            <Breadcrumbs.Item onPress={() => router.push('/forum')}>论坛</Breadcrumbs.Item>
+            <Breadcrumbs.Item>{board.name}</Breadcrumbs.Item>
+          </Breadcrumbs>
+        </div>
+      </div>
+
+      <Drawer.Backdrop variant="opaque" isOpen={boardsDrawerOpen} onOpenChange={setBoardsDrawerOpen}>
+        <Drawer.Content placement="left">
+          <Drawer.Dialog className="w-64 max-w-[82vw] bg-overlay">
+            <Drawer.CloseTrigger />
+            <Drawer.Header>
+              <Drawer.Heading className="text-base">论坛版块</Drawer.Heading>
+            </Drawer.Header>
+            <Drawer.Body className="flex flex-col gap-0.5">
+              <Link
+                href="/forum"
+                onClick={() => setBoardsDrawerOpen(false)}
+                className="flex items-center justify-between rounded-lg px-2.5 py-2 text-sm text-muted transition-colors hover:bg-surface-secondary/60 hover:text-foreground"
+              >
+                <span>全部版块</span>
+                <span className="text-xs tabular-nums">
+                  {boards.reduce((acc, b) => acc + (b.topic_count ?? 0), 0)}
+                </span>
+              </Link>
+              {boards.map((item) => {
+                const active = item.slug === board.slug;
+                return (
+                  <Link
+                    key={item.id}
+                    href={`/forum/${encodeURIComponent(item.slug)}`}
+                    onClick={() => setBoardsDrawerOpen(false)}
+                    className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors ${
+                      active
+                        ? 'bg-surface-secondary font-medium text-foreground'
+                        : 'text-muted hover:bg-surface-secondary/60 hover:text-foreground'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      {item.posting_policy === 'staff' ? (
+                        <Lock className="size-3.5 shrink-0" />
+                      ) : (
+                        <MessageSquare className="size-3.5 shrink-0" />
+                      )}
+                      <span className="truncate whitespace-nowrap">{item.name}</span>
+                    </span>
+                    <span className="shrink-0 text-xs tabular-nums">{item.topic_count ?? 0}</span>
+                  </Link>
+                );
+              })}
+            </Drawer.Body>
+          </Drawer.Dialog>
+        </Drawer.Content>
+      </Drawer.Backdrop>
 
       <header className="flex flex-col gap-4 border-b border-separator pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
@@ -352,7 +416,7 @@ export function ForumBoardClient({
                   </Switch.Content>
                 </Switch>
                 {useSchedule ? (
-                  <TextField aria-label="定时发布时间">
+                  <TextField className="w-64" aria-label="定时发布时间">
                     <Input
                       type="datetime-local"
                       variant="secondary"

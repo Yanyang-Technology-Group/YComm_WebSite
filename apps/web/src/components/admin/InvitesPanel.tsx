@@ -118,10 +118,7 @@ export function InvitesPanel() {
   return (
     <div className="flex flex-col gap-6">
       <div className="border-b border-separator pb-5">
-        <h2 className="text-base font-semibold">注册码管理</h2>
-        <p className="mt-1 text-xs text-muted">
-          可留空由系统自动生成 8 位注册码；点击“已用/上限”查看绑定成员明细。
-        </p>
+        <p className="text-xs text-muted">留空将自动生成 8 位注册码</p>
 
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <TextField className="w-52">
@@ -155,8 +152,8 @@ export function InvitesPanel() {
               onChange={(e) => setMaxUses(e.target.value)}
             />
           </TextField>
-          <Button variant="primary" size="sm" isDisabled={creating} onPress={() => void handleCreate()}>
-            <Plus className="size-3.5" />
+          <Button variant="primary" isDisabled={creating} onPress={() => void handleCreate()}>
+            <Plus className="size-4" />
             生成注册码
           </Button>
         </div>

@@ -4,11 +4,17 @@ import { useEffect, useState } from 'react';
 import {
   Button,
   Chip,
+  ColorArea,
+  ColorField,
+  ColorPicker,
+  ColorSlider,
+  ColorSwatch,
   Input,
   Label,
   ListBox,
   Modal,
   Pagination,
+  parseColor,
   SearchField,
   Select,
   Separator,
@@ -16,6 +22,7 @@ import {
   Table,
   TextField,
   toast,
+  type ColorValue,
 } from '@heroui/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { apiFetch, getErrorMessage } from '../../lib/api-client';
@@ -25,6 +32,52 @@ import type { AdminUserItem, BadgeItem, UserRole } from '../../lib/types';
 import { useApp } from '../AppProviders';
 import { CaptchaWidget } from '../CaptchaWidget';
 import { UserAvatar } from '../UserIdentity';
+
+function BadgeColorField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: ColorValue;
+  onChange: (next: ColorValue) => void;
+}) {
+  const hex = value.toString('hex').toUpperCase();
+  return (
+    <div className="flex flex-col gap-1">
+      <Label htmlFor={id} className="w-fit">
+        {label}
+      </Label>
+      <ColorPicker value={value} onChange={onChange}>
+        <ColorPicker.Trigger
+          id={id}
+          aria-label={`选择${label}（当前 ${hex}）`}
+          className="h-10 w-32 justify-start gap-2 rounded-field bg-[var(--fill)] px-3 text-sm text-field-foreground hover:bg-[var(--fill-hover)] md:h-9"
+        >
+          <ColorSwatch size="xs" shape="square" />
+          <span className="font-mono text-xs uppercase tabular-nums">{hex}</span>
+        </ColorPicker.Trigger>
+        <ColorPicker.Popover placement="bottom start" className="w-60 p-3">
+          <ColorArea colorSpace="hsb" xChannel="saturation" yChannel="brightness">
+            <ColorArea.Thumb />
+          </ColorArea>
+          <ColorSlider channel="hue" colorSpace="hsb">
+            <ColorSlider.Track>
+              <ColorSlider.Thumb />
+            </ColorSlider.Track>
+          </ColorSlider>
+          <ColorField aria-label={`${label}色值`} fullWidth>
+            <ColorField.Group variant="secondary">
+              <ColorField.Input />
+            </ColorField.Group>
+          </ColorField>
+        </ColorPicker.Popover>
+      </ColorPicker>
+    </div>
+  );
+}
 
 export function UsersBadgesPanel() {
   const { auth } = useApp();
@@ -38,8 +91,10 @@ export function UsersBadgesPanel() {
 
   const [badges, setBadges] = useState<BadgeItem[]>([]);
   const [badgeName, setBadgeName] = useState('');
-  const [badgeFrom, setBadgeFrom] = useState('#2b7fff');
-  const [badgeTo, setBadgeTo] = useState('#12a594');
+  const [badgeFrom, setBadgeFrom] = useState<ColorValue>(() => parseColor('#2b7fff').toFormat('hsb'));
+  const [badgeTo, setBadgeTo] = useState<ColorValue>(() => parseColor('#12a594').toFormat('hsb'));
+  const badgeFromHex = badgeFrom.toString('hex');
+  const badgeToHex = badgeTo.toString('hex');
   const [creatingBadge, setCreatingBadge] = useState(false);
 
   const [detailOpen, setDetailOpen] = useState(false);
@@ -244,7 +299,7 @@ export function UsersBadgesPanel() {
     try {
       await apiFetch('/api/admin/badges', {
         method: 'POST',
-        body: { name: badgeName.trim(), colorFrom: badgeFrom, colorTo: badgeTo },
+        body: { name: badgeName.trim(), colorFrom: badgeFromHex, colorTo: badgeToHex },
       });
       setBadgeName('');
       toast.success('徽章已创建');
@@ -274,10 +329,7 @@ export function UsersBadgesPanel() {
       {/* 用户列表 */}
       <section className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-base font-semibold">用户管理</h2>
-            <p className="text-xs text-muted">共 {total} 位用户，点击“管理”查看详情与处罚操作。</p>
-          </div>
+          <span className="text-xs text-muted tabular-nums">共 {total} 位用户</span>
           <form
             className="flex items-center gap-2"
             onSubmit={(e) => {
@@ -298,7 +350,7 @@ export function UsersBadgesPanel() {
                 <SearchField.ClearButton />
               </SearchField.Group>
             </SearchField>
-            <Button type="submit" size="sm" variant="secondary">
+            <Button type="submit" variant="secondary">
               查询
             </Button>
           </form>
@@ -413,13 +465,10 @@ export function UsersBadgesPanel() {
 
       {/* 徽章定义 */}
       <section className="flex flex-col gap-4">
-        <div>
-          <h2 className="text-base font-semibold">自定义徽章管理</h2>
-          <p className="text-xs text-muted">创建渐变文字徽章后，可在用户详情弹窗中分配给指定成员。</p>
-        </div>
+        <h2 className="text-base font-semibold">自定义徽章管理</h2>
 
         <div className="flex flex-wrap items-end gap-3">
-          <TextField className="w-48">
+          <TextField className="w-52">
             <Label>徽章名称</Label>
             <Input
               variant="secondary"
@@ -429,45 +478,41 @@ export function UsersBadgesPanel() {
               placeholder="如：核心贡献者"
             />
           </TextField>
-          <TextField className="w-28">
-            <Label>起始色</Label>
-            <Input
-              type="color"
-              variant="secondary"
-              value={badgeFrom}
-              onChange={(e) => setBadgeFrom(e.target.value)}
-            />
-          </TextField>
-          <TextField className="w-28">
-            <Label>结束色</Label>
-            <Input
-              type="color"
-              variant="secondary"
-              value={badgeTo}
-              onChange={(e) => setBadgeTo(e.target.value)}
-            />
-          </TextField>
-          <div className="flex items-center gap-3 pb-1">
-            <Chip
-              size="sm"
-              variant="primary"
-              style={{
-                backgroundImage: `linear-gradient(135deg, ${badgeFrom}, ${badgeTo})`,
-                color: '#ffffff',
-              }}
-            >
-              {badgeName.trim() || '预览'}
-            </Chip>
-            <Button
-              size="sm"
-              variant="primary"
-              isDisabled={creatingBadge}
-              onPress={() => void handleCreateBadge()}
-            >
-              <Plus className="size-3.5" />
-              创建
-            </Button>
+          <BadgeColorField
+            id="badge-color-from"
+            label="起始色"
+            value={badgeFrom}
+            onChange={setBadgeFrom}
+          />
+          <BadgeColorField
+            id="badge-color-to"
+            label="结束色"
+            value={badgeTo}
+            onChange={setBadgeTo}
+          />
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-medium text-muted">预览</span>
+            <div className="flex h-10 items-center md:h-9">
+              <Chip
+                size="sm"
+                variant="primary"
+                style={{
+                  backgroundImage: `linear-gradient(135deg, ${badgeFromHex}, ${badgeToHex})`,
+                  color: '#ffffff',
+                }}
+              >
+                {badgeName.trim() || '预览'}
+              </Chip>
+            </div>
           </div>
+          <Button
+            variant="primary"
+            isDisabled={creatingBadge}
+            onPress={() => void handleCreateBadge()}
+          >
+            <Plus className="size-4" />
+            创建
+          </Button>
         </div>
 
         <div className="flex flex-wrap gap-2 border-t border-separator pt-4">
@@ -475,7 +520,10 @@ export function UsersBadgesPanel() {
             <p className="text-xs text-muted">暂无徽章定义</p>
           ) : (
             badges.map((badge) => (
-              <div key={badge.id} className="inline-flex items-center gap-1 rounded-full bg-surface-secondary py-1 pl-1 pr-2">
+              <div
+                key={badge.id}
+                className="inline-flex h-8 items-center gap-1 rounded-field bg-surface-secondary pl-1.5 pr-1"
+              >
                 <Chip
                   size="sm"
                   variant="primary"
@@ -486,14 +534,16 @@ export function UsersBadgesPanel() {
                 >
                   {badge.name}
                 </Chip>
-                <button
-                  type="button"
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="ghost"
+                  className="size-6 min-w-0 text-muted hover:text-danger"
                   aria-label={`删除徽章 ${badge.name}`}
-                  onClick={() => void handleDeleteBadge(badge.id)}
-                  className="cursor-pointer rounded-full p-0.5 text-muted hover:text-danger"
+                  onPress={() => void handleDeleteBadge(badge.id)}
                 >
                   <Trash2 className="size-3.5" />
-                </button>
+                </Button>
               </div>
             ))
           )}
@@ -535,9 +585,13 @@ export function UsersBadgesPanel() {
                       <dd className="mt-0.5 flex items-center gap-2 font-medium">
                         <span>{activeUser.inviteCodeUsed || '无'}</span>
                         {activeUser.inviteCodeUsed ? (
-                          <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs text-danger" onPress={() => void handleUnbindInvite()}>
+                          <button
+                            type="button"
+                            onClick={() => void handleUnbindInvite()}
+                            className="cursor-pointer text-xs font-medium text-danger hover:underline"
+                          >
                             解绑
-                          </Button>
+                          </button>
                         ) : null}
                       </dd>
                     </div>
@@ -572,7 +626,7 @@ export function UsersBadgesPanel() {
                           </ListBox>
                         </Select.Popover>
                       </Select>
-                      <Button size="sm" variant="primary" isDisabled={busy} onPress={() => void handleSaveRole()}>
+                      <Button variant="primary" isDisabled={busy} onPress={() => void handleSaveRole()}>
                         更新角色
                       </Button>
                     </div>
@@ -657,10 +711,10 @@ export function UsersBadgesPanel() {
                             placeholder="至少 8 位含大小写"
                           />
                         </TextField>
-                        <Button size="sm" variant="secondary" isDisabled={busy || !resetPassword} onPress={() => void handleResetPassword()}>
+                        <Button variant="secondary" isDisabled={busy || !resetPassword} onPress={() => void handleResetPassword()}>
                           重置密码
                         </Button>
-                        <Button size="sm" variant="danger" isDisabled={busy} onPress={() => void handleDeleteUserNow()}>
+                        <Button variant="danger" isDisabled={busy} onPress={() => void handleDeleteUserNow()}>
                           立即注销该账号
                         </Button>
                       </div>

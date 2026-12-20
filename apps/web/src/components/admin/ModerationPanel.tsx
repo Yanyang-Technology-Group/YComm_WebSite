@@ -48,11 +48,7 @@ export function ModerationPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between border-b border-separator pb-3">
-        <div>
-          <h2 className="text-base font-semibold">待审队列</h2>
-          <p className="text-xs text-muted">审核论坛主题、回复、下载资源与失效链接举报。</p>
-        </div>
+      <div className="flex items-center justify-end border-b border-separator pb-3">
         <Button size="sm" variant="secondary" onPress={() => void load()} isDisabled={loading}>
           <RefreshCw className="size-3.5" />
           刷新
@@ -101,21 +97,19 @@ export function ModerationPanel() {
                 </TextField>
                 <div className="flex shrink-0 items-center gap-2">
                   <Button
-                    size="sm"
                     variant="primary"
                     isDisabled={busyId === item.id}
                     onPress={() => void decide(item.id, 'approve')}
                   >
-                    <Check className="size-3.5" />
+                    <Check className="size-4" />
                     通过
                   </Button>
                   <Button
-                    size="sm"
                     variant="danger"
                     isDisabled={busyId === item.id}
                     onPress={() => void decide(item.id, 'reject')}
                   >
-                    <X className="size-3.5" />
+                    <X className="size-4" />
                     驳回
                   </Button>
                 </div>

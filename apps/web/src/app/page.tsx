@@ -33,7 +33,7 @@ export default async function HomePage() {
       if (a.topic.is_pinned !== b.topic.is_pinned) return a.topic.is_pinned ? -1 : 1;
       return new Date(b.topic.created_at).getTime() - new Date(a.topic.created_at).getTime();
     })
-    .slice(0, 12);
+    .slice(0, 5);
 
   return (
     <HomeClient

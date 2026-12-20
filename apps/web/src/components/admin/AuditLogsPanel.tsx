@@ -54,10 +54,7 @@ export function AuditLogsPanel() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-separator pb-3">
-        <div>
-          <h2 className="text-base font-semibold">审计日志</h2>
-          <p className="text-xs text-muted">共 {total} 条只增不改记录。</p>
-        </div>
+        <span className="text-xs text-muted tabular-nums">共 {total} 条</span>
         <div className="flex flex-wrap gap-1">
           {PREFIXES.map((item) => (
             <Button

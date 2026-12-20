@@ -14,6 +14,7 @@ export function getPublicSiteConfig(): PublicSiteConfig {
     icp: branding.icp,
     sourceUrl: branding.sourceUrl,
     mirrorUrl: branding.mirrorUrl,
+    giteaUrl: branding.giteaUrl,
     legalVersion: LEGAL_VERSION,
     legalDocs: LEGAL_DOCS.map((doc) => ({ href: doc.href, label: doc.label, mirror: doc.mirror })),
     contact: {

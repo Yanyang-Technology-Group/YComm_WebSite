@@ -22,6 +22,7 @@ export interface PublicSiteConfig {
   icp: string;
   sourceUrl: string;
   mirrorUrl: string;
+  giteaUrl: string;
   legalVersion: string;
   legalDocs: readonly LegalDocMeta[];
   contact: {

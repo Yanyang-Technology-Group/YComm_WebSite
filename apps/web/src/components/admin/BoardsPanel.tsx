@@ -134,10 +134,7 @@ export function BoardsPanel() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between border-b border-separator pb-3">
-        <div>
-          <h2 className="text-base font-semibold">论坛版块管理</h2>
-          <p className="text-xs text-muted">归档操作为软删除，历史主题与回帖数据保留且可随时恢复。</p>
-        </div>
+        <span className="text-xs text-muted">归档后可恢复</span>
         <Button size="sm" variant="primary" onPress={openCreate}>
           <Plus className="size-3.5" />
           新建版块

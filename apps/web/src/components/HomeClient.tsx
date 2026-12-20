@@ -1,19 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { Alert, Button, Chip, Separator } from '@heroui/react';
-import {
-  ArrowRight,
-  Download,
-  Eye,
-  Folder,
-  Lock,
-  MessageSquare,
-  Pin,
-} from 'lucide-react';
-import { VISIBILITY_LABELS } from '../lib/constants';
-import { clampExcerpt, formatRelativeTime } from '../lib/format';
-import { stripMarkdown } from '../lib/markdown';
+import { Alert, Button } from '@heroui/react';
+import { ArrowRight, Download, Folder, MessageSquare, Pin } from 'lucide-react';
+import { formatRelativeTime } from '../lib/format';
 import type { BoardItem, DownloadCardItem, TopicItem } from '../lib/types';
 import { useApp } from './AppProviders';
 
@@ -31,19 +21,17 @@ interface HomeClientProps {
 }
 
 export function HomeClient({ announcement, boards, recentTopics, topCards }: HomeClientProps) {
-  const { siteConfig } = useApp();
+  const { siteConfig, auth } = useApp();
   const totalTopics = boards.reduce((sum, b) => sum + (b.topic_count ?? 0), 0);
-  const totalPosts = boards.reduce((sum, b) => sum + (b.post_count ?? 0), 0);
   const noticeText = announcement.trim() || siteConfig.siteNotice.text.trim();
 
   return (
-    <div className="flex flex-col gap-8">
-      {/* 站点公告横幅（无阴影扁平样式） */}
+    <div className="flex flex-col gap-10">
       {noticeText ? (
         <Alert status="accent" className="rounded-xl shadow-none">
           <Alert.Indicator />
           <Alert.Content>
-            <Alert.Title>社区公告</Alert.Title>
+            <Alert.Title>公告</Alert.Title>
             <Alert.Description>
               {noticeText}
               {!announcement.trim() && siteConfig.siteNotice.href ? (
@@ -51,7 +39,7 @@ export function HomeClient({ announcement, boards, recentTopics, topCards }: Hom
                   href={siteConfig.siteNotice.href}
                   className="ml-2 font-medium text-accent underline"
                 >
-                  查看详情
+                  详情
                 </Link>
               ) : null}
             </Alert.Description>
@@ -59,225 +47,149 @@ export function HomeClient({ announcement, boards, recentTopics, topCards }: Hom
         </Alert>
       ) : null}
 
-      {/* 无卡片扁平编辑头图 + 核心指标 */}
-      <section className="border-b border-separator pb-7">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-2xl">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              {siteConfig.name}
-            </h1>
-            <p className="mt-2 text-sm leading-relaxed text-muted sm:text-[15px]">
-              {siteConfig.description}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Link href="/forum">
-              <Button variant="primary" size="sm">
-                <MessageSquare className="size-4" />
-                浏览论坛
-              </Button>
-            </Link>
-            <Link href="/downloads">
-              <Button variant="secondary" size="sm">
-                <Download className="size-4" />
-                前往下载区
-              </Button>
-            </Link>
-          </div>
+      {/* 门户首屏 */}
+      <section className="flex flex-col items-center border-b border-separator py-10 text-center sm:py-16">
+        <img
+          src="/logo.png"
+          alt={siteConfig.name}
+          className="size-12 rounded-xl object-cover"
+        />
+        <h1 className="mt-4 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+          {siteConfig.name}
+        </h1>
+        <p className="mt-2 text-sm text-muted sm:text-[15px]">{siteConfig.tagline}</p>
+
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+          <Link href="/forum">
+            <Button variant="primary">
+              <MessageSquare className="size-4" />
+              进入论坛
+            </Button>
+          </Link>
+          <Link href="/downloads">
+            <Button variant="secondary">
+              <Download className="size-4" />
+              资源下载
+            </Button>
+          </Link>
+          <Link href={auth ? '/dashboard' : '/login'}>
+            <Button variant="ghost">{auth ? '个人中心' : '登录'}</Button>
+          </Link>
         </div>
 
-        <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-separator pt-5 sm:grid-cols-4">
-          <div>
-            <dt className="text-xs text-muted">活跃版块</dt>
-            <dd className="mt-1 text-xl font-semibold tracking-tight tabular-nums">
-              {boards.length}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted">社区主题</dt>
-            <dd className="mt-1 text-xl font-semibold tracking-tight tabular-nums">
-              {totalTopics}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted">累计回复与帖子</dt>
-            <dd className="mt-1 text-xl font-semibold tracking-tight tabular-nums">
-              {totalPosts}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted">置顶下载目录</dt>
-            <dd className="mt-1 text-xl font-semibold tracking-tight tabular-nums">
-              {topCards.length}
-            </dd>
-          </div>
-        </dl>
+        <p className="mt-6 text-xs text-muted tabular-nums">
+          {boards.length} 个版块 · {totalTopics} 篇主题 · {topCards.length} 个下载目录
+        </p>
       </section>
 
-      {/* 8:4 无框分栏：左侧最新讨论流，右侧下载目录与版块列表 */}
-      <div className="grid grid-cols-1 gap-10 xl:grid-cols-12">
-        <section className="flex flex-col xl:col-span-8">
-          <div className="flex items-center justify-between pb-3 border-b border-separator">
-            <h2 className="text-base font-semibold tracking-tight">最新讨论</h2>
+      {/* 双栏入口目录 */}
+      <div className="grid grid-cols-1 gap-10 md:grid-cols-2">
+        <section>
+          <div className="flex items-center justify-between border-b border-separator pb-2.5">
+            <h2 className="text-sm font-semibold text-foreground">论坛版块</h2>
             <Link
               href="/forum"
-              className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+              className="inline-flex items-center gap-1 text-xs text-muted transition-colors hover:text-foreground"
             >
-              全部版块
+              全部
               <ArrowRight className="size-3.5" />
             </Link>
           </div>
-
-          {recentTopics.length === 0 ? (
-            <div className="py-12 text-center text-sm text-muted">
-              暂未发布任何公开主题，前往版块发布第一条讨论吧。
-            </div>
+          {boards.length === 0 ? (
+            <p className="py-6 text-sm text-muted">暂无版块</p>
           ) : (
             <div className="divide-y divide-separator border-b border-separator">
-              {recentTopics.map(({ boardSlug, boardName, topic }) => {
-                const excerpt = topic.preview?.firstPost?.contentExcerpt
-                  ? clampExcerpt(stripMarkdown(topic.preview.firstPost.contentExcerpt), 110)
-                  : '';
-                const authorName =
-                  topic.authorDisplayName ||
-                  topic.authorUsername ||
-                  topic.preview?.firstPost?.authorDisplayName ||
-                  '匿名成员';
-                return (
-                  <article key={topic.id} className="py-4">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                      <Link
-                        href={`/forum/${boardSlug}`}
-                        className="font-medium text-accent hover:underline"
-                      >
-                        {boardName}
-                      </Link>
-                      {topic.is_pinned ? (
-                        <Chip size="sm" variant="soft" color="warning">
-                          <Pin className="size-3" />
-                          置顶
-                        </Chip>
-                      ) : null}
-                      {topic.is_locked ? (
-                        <Chip size="sm" variant="tertiary">
-                          <Lock className="size-3" />
-                          已锁定
-                        </Chip>
-                      ) : null}
-                      <span>·</span>
-                      <span>{authorName}</span>
-                      <span>·</span>
-                      <time dateTime={topic.created_at}>
-                        {formatRelativeTime(topic.created_at)}
-                      </time>
-                    </div>
-
-                    <Link
-                      href={`/forum/${boardSlug}/${topic.id}`}
-                      className="mt-1.5 block text-[15px] font-semibold tracking-tight text-foreground transition-colors hover:text-accent"
-                    >
-                      {topic.title}
-                    </Link>
-
-                    {excerpt ? (
-                      <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">
-                        {excerpt}
-                      </p>
-                    ) : null}
-
-                    <div className="mt-2.5 flex items-center gap-4 text-xs text-muted tabular-nums">
-                      <span className="inline-flex items-center gap-1">
-                        <MessageSquare className="size-3.5" />
-                        {topic.reply_count} 回复
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Eye className="size-3.5" />
-                        {topic.view_count} 浏览
-                      </span>
-                    </div>
-                  </article>
-                );
-              })}
+              {boards.slice(0, 6).map((board) => (
+                <Link
+                  key={board.id}
+                  href={`/forum/${encodeURIComponent(board.slug)}`}
+                  className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-sm transition-colors hover:bg-surface-secondary/60"
+                >
+                  <span className="truncate font-medium text-foreground">{board.name}</span>
+                  <span className="shrink-0 text-xs text-muted tabular-nums">
+                    {board.topic_count ?? 0}
+                  </span>
+                </Link>
+              ))}
             </div>
           )}
         </section>
 
-        <aside className="flex flex-col gap-8 xl:col-span-4 xl:border-l xl:border-separator xl:pl-8">
-          <section>
-            <div className="flex items-center justify-between border-b border-separator pb-3">
-              <h2 className="text-base font-semibold tracking-tight">精选下载目录</h2>
-              <Link
-                href="/downloads"
-                className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
-              >
-                全部
-                <ArrowRight className="size-3.5" />
-              </Link>
-            </div>
-            {topCards.length === 0 ? (
-              <p className="py-6 text-sm text-muted">暂无可见下载目录</p>
-            ) : (
-              <div className="divide-y divide-separator border-b border-separator">
-                {topCards.slice(0, 8).map((card) => (
-                  <Link
-                    key={card.id}
-                    href={`/downloads/card/${card.id}`}
-                    className="flex items-start justify-between gap-3 py-3 transition-colors hover:bg-surface-secondary/50 -mx-2 px-2 rounded-lg"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        {card.kind === 'redirect' ? (
-                          <Download className="size-3.5 shrink-0 text-accent" />
-                        ) : (
-                          <Folder className="size-3.5 shrink-0 text-muted" />
-                        )}
-                        <span className="truncate text-sm font-medium text-foreground">
-                          {card.title}
-                        </span>
-                      </div>
-                      {card.subtitle ? (
-                        <p className="mt-0.5 line-clamp-1 text-xs text-muted">{card.subtitle}</p>
-                      ) : null}
-                    </div>
-                    <span className="shrink-0 text-[11px] text-muted">
-                      {VISIBILITY_LABELS[card.visibility] ?? card.visibility}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <Separator className="xl:hidden" />
-
-          <section>
-            <div className="flex items-center justify-between border-b border-separator pb-3">
-              <h2 className="text-base font-semibold tracking-tight">版块目录</h2>
-            </div>
+        <section>
+          <div className="flex items-center justify-between border-b border-separator pb-2.5">
+            <h2 className="text-sm font-semibold text-foreground">下载目录</h2>
+            <Link
+              href="/downloads"
+              className="inline-flex items-center gap-1 text-xs text-muted transition-colors hover:text-foreground"
+            >
+              全部
+              <ArrowRight className="size-3.5" />
+            </Link>
+          </div>
+          {topCards.length === 0 ? (
+            <p className="py-6 text-sm text-muted">暂无目录</p>
+          ) : (
             <div className="divide-y divide-separator border-b border-separator">
-              {boards.map((board) => (
+              {topCards.slice(0, 6).map((card) => (
                 <Link
-                  key={board.id}
-                  href={`/forum/${board.slug}`}
-                  className="block py-3 transition-colors hover:bg-surface-secondary/50 -mx-2 px-2 rounded-lg"
+                  key={card.id}
+                  href={`/downloads/card/${card.id}`}
+                  className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-sm transition-colors hover:bg-surface-secondary/60"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-medium text-foreground">
-                      {board.name}
-                    </span>
-                    <span className="shrink-0 text-xs text-muted tabular-nums">
-                      {board.topic_count} 主题
-                    </span>
-                  </div>
-                  {board.description ? (
-                    <p className="mt-0.5 line-clamp-1 text-xs text-muted">{board.description}</p>
-                  ) : null}
+                  <span className="flex min-w-0 items-center gap-2">
+                    {card.kind === 'redirect' ? (
+                      <Download className="size-3.5 shrink-0 text-accent" />
+                    ) : (
+                      <Folder className="size-3.5 shrink-0 text-muted" />
+                    )}
+                    <span className="truncate font-medium text-foreground">{card.title}</span>
+                  </span>
+                  <ArrowRight className="size-3.5 shrink-0 text-muted" />
                 </Link>
               ))}
             </div>
-          </section>
-        </aside>
+          )}
+        </section>
       </div>
+
+      {/* 近期主题（极简 5 条单行列表） */}
+      {recentTopics.length > 0 ? (
+        <section>
+          <div className="flex items-center justify-between border-b border-separator pb-2.5">
+            <h2 className="text-sm font-semibold text-foreground">近期主题</h2>
+            <Link
+              href="/forum"
+              className="inline-flex items-center gap-1 text-xs text-muted transition-colors hover:text-foreground"
+            >
+              进入论坛
+              <ArrowRight className="size-3.5" />
+            </Link>
+          </div>
+          <div className="divide-y divide-separator border-b border-separator">
+            {recentTopics.slice(0, 5).map(({ boardSlug, boardName, topic }) => (
+              <Link
+                key={topic.id}
+                href={`/forum/${encodeURIComponent(boardSlug)}/${topic.id}`}
+                className="-mx-2 flex flex-col gap-1 rounded-lg px-2 py-3 transition-colors hover:bg-surface-secondary/60 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              >
+                <span className="flex min-w-0 items-center gap-2 text-sm">
+                  {topic.is_pinned ? (
+                    <Pin className="size-3.5 shrink-0 text-warning" />
+                  ) : null}
+                  <span className="truncate font-medium text-foreground">{topic.title}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-3 text-xs text-muted tabular-nums">
+                  <span>{boardName}</span>
+                  <time dateTime={topic.created_at}>
+                    {formatRelativeTime(topic.created_at)}
+                  </time>
+                  <span>{topic.reply_count} 回复</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

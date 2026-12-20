@@ -19,15 +19,18 @@ export interface SiteBranding {
   sourceUrl: string;
   /** 镜像仓库（海外访问不便时用），页脚展示。 */
   mirrorUrl: string;
+  /** Gitea 镜像仓库，页脚展示。 */
+  giteaUrl: string;
 }
 
 export const SITE_DEFAULTS: SiteBranding = {
   name: '晏阳社区',
   tagline: '论坛讨论 · 资源下载',
-  description: '晏阳社区 —— 一个自托管的社区平台，包含论坛讨论与资源下载区。',
+  description: '晏阳社区 —— 论坛讨论与资源下载。',
   icp: '',
   sourceUrl: 'https://github.com/Yanyang-Technology-Group/YComm_WebSite',
   mirrorUrl: 'https://gitee.com/Yanyang-Technology-Group/YComm_WebSite',
+  giteaUrl: 'https://gitea.com/Yanyang-Technology-Group/YComm_WebSite',
 } as const;
 
 export function getSiteBranding(env: Env = getEnv()): SiteBranding {
@@ -38,6 +41,7 @@ export function getSiteBranding(env: Env = getEnv()): SiteBranding {
     icp: env.SITE_ICP ?? SITE_DEFAULTS.icp,
     sourceUrl: env.SITE_SOURCE_URL ?? SITE_DEFAULTS.sourceUrl,
     mirrorUrl: env.SITE_MIRROR_URL ?? SITE_DEFAULTS.mirrorUrl,
+    giteaUrl: env.SITE_GITEA_URL ?? SITE_DEFAULTS.giteaUrl,
   };
 }
 

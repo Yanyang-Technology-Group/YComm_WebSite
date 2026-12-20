@@ -295,17 +295,15 @@ export function DownloadsClient({
       <header className="flex flex-col gap-4 border-b border-separator pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            {currentCard ? currentCard.title : '资源下载区'}
+            {currentCard ? currentCard.title : '下载区'}
           </h1>
-          <p className="mt-1.5 text-sm text-muted">
-            {currentCard
-              ? currentCard.subtitle || '点击子目录继续浏览，或发起下载。'
-              : '扁平层级目录与托管资源列表，支持代理下载、一次性链接与断点续传。'}
-          </p>
+          {currentCard?.subtitle ? (
+            <p className="mt-1.5 text-sm text-muted">{currentCard.subtitle}</p>
+          ) : null}
         </div>
 
         {staff && showResourceLibrary ? (
-          <Button variant="primary" size="sm" onPress={() => setPublishOpen(true)}>
+          <Button variant="primary" onPress={() => setPublishOpen(true)}>
             <Plus className="size-4" />
             发布资源
           </Button>
@@ -667,7 +665,7 @@ export function DownloadsClient({
                       </Disclosure.Heading>
                       <Disclosure.Content>
                         <Disclosure.Body className="flex flex-col gap-2 pt-2">
-                          <TextField aria-label="失效原因">
+                          <TextField fullWidth aria-label="失效原因">
                             <Input
                               variant="secondary"
                               value={reportReason}
@@ -677,7 +675,6 @@ export function DownloadsClient({
                           </TextField>
                           <div className="flex justify-end">
                             <Button
-                              size="sm"
                               variant="secondary"
                               isDisabled={reporting}
                               onPress={() => void handleReport()}

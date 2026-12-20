@@ -23,7 +23,6 @@ import {
   Bell,
   CheckCheck,
   Download,
-  ExternalLink,
   Home,
   Lock,
   LogOut,
@@ -41,6 +40,7 @@ import { THEME_COLOURS, THEME_MODES } from '../lib/constants';
 import { formatRelativeTime, isStaff } from '../lib/format';
 import type { NotificationGroupItem, SearchResults } from '../lib/types';
 import { useApp } from './AppProviders';
+import { GiteaIcon, GiteeIcon, GitHubIcon } from './BrandIcons';
 import { UserAvatar, UserBadgeChips } from './UserIdentity';
 
 const AUTH_ROUTES = new Set([
@@ -86,9 +86,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [resendingGate, setResendingGate] = useState<'email' | 'device' | null>(null);
 
   const isAuthPage = AUTH_ROUTES.has(pathname);
+  const isForumSection = pathname.startsWith('/forum');
   const isDownloadsSection = pathname.startsWith('/downloads');
-  const isAdminSection = pathname.startsWith('/admin');
-  const isDashboardSection = pathname.startsWith('/dashboard');
+  const isDrawerPage =
+    pathname.startsWith('/admin') ||
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/users/');
+  const isLegalPage = pathname.startsWith('/legal');
   const staff = isStaff(auth?.user.role);
 
   // ⌘K / Ctrl+K shortcut for global search.
@@ -214,115 +218,48 @@ export function AppShell({ children }: { children: ReactNode }) {
     router.refresh();
   };
 
-  const renderSidebar = (onDone?: () => void) => {
-    if (isAdminSection && staff) {
+  const renderMobileContextList = (onDone: () => void) => {
+    if (isDownloadsSection && categories.length > 0) {
       return (
-        <div className="flex flex-col gap-5">
-          <div className="px-2">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="size-4 text-accent" />
-              <span className="text-sm font-semibold">治理控制台</span>
-            </div>
-            <p className="mt-1 text-xs leading-relaxed text-muted">
-              与社区前台共享扁平骨架，所有操作均经服务端鉴权与审计留痕。
-            </p>
-          </div>
-          <Separator />
-          <nav aria-label="管理导航" className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1">
+          <p className="px-2.5 pb-1 text-xs font-medium text-muted">下载分类</p>
+          <Link
+            href="/downloads"
+            onClick={onDone}
+            className="rounded-lg px-2.5 py-1.5 text-sm text-foreground transition-colors hover:bg-surface-secondary"
+          >
+            全部资源
+          </Link>
+          {categories.map((cat) => (
             <Link
-              href="/admin"
+              key={cat.id}
+              href={`/downloads?category=${encodeURIComponent(cat.slug)}`}
               onClick={onDone}
-              className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-surface-secondary ${
-                pathname === '/admin' ? 'bg-surface-secondary font-medium text-foreground' : 'text-muted'
-              }`}
+              className="truncate rounded-lg px-2.5 py-1.5 text-sm text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
             >
-              <ShieldCheck className="size-4 shrink-0" />
-              综合管理后台
+              {cat.name}
             </Link>
-            <Link
-              href="/admin/mail"
-              onClick={onDone}
-              className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-surface-secondary ${
-                pathname === '/admin/mail' ? 'bg-surface-secondary font-medium text-foreground' : 'text-muted'
-              }`}
-            >
-              <Mail className="size-4 shrink-0" />
-              邮件中心
-            </Link>
-            <Link
-              href="/dashboard"
-              onClick={onDone}
-              className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-muted transition-colors hover:bg-surface-secondary"
-            >
-              <Settings className="size-4 shrink-0" />
-              返回个人控制台
-            </Link>
-          </nav>
+          ))}
         </div>
       );
     }
 
-    if (isDownloadsSection) {
+    if (isForumSection && boards.length > 0) {
       return (
-        <div className="flex flex-col gap-5">
-          <div className="flex flex-col gap-1">
-            <p className="px-2.5 pb-1 text-xs font-medium text-muted">下载区分类</p>
-            <Link
-              href="/downloads"
-              onClick={onDone}
-              className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-sm transition-colors hover:bg-surface-secondary ${
-                pathname === '/downloads' ? 'bg-surface-secondary font-medium text-foreground' : 'text-foreground'
-              }`}
-            >
-              <span>全部目录与资源</span>
-            </Link>
-            {categories.map((cat) => (
-              <Link
-                key={cat.id}
-                href={`/downloads?category=${encodeURIComponent(cat.slug)}`}
-                onClick={onDone}
-                className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-sm text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
-              >
-                <span className="truncate">{cat.name}</span>
-              </Link>
-            ))}
-          </div>
-          <Separator />
-          <div className="px-2.5 text-xs leading-relaxed text-muted">
-            <p className="font-medium text-foreground">下载与访问说明</p>
-            <p className="mt-1.5">
-              外链目录支持流式代理和一次性下载链接；本地托管文件支持断点续传。
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
           <p className="px-2.5 pb-1 text-xs font-medium text-muted">论坛版块</p>
-          <Link
-            href="/forum"
-            onClick={onDone}
-            className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-sm transition-colors hover:bg-surface-secondary ${
-              pathname === '/forum' ? 'bg-surface-secondary font-medium text-foreground' : 'text-foreground'
-            }`}
-          >
-            <span>全部版块</span>
-            <span className="text-xs text-muted tabular-nums">
-              {boards.reduce((acc, b) => acc + (b.topic_count ?? 0), 0)}
-            </span>
-          </Link>
           {boards.map((board) => {
-            const active = pathname === `/forum/${board.slug}` || pathname.startsWith(`/forum/${board.slug}/`);
+            const active =
+              pathname === `/forum/${board.slug}` || pathname.startsWith(`/forum/${board.slug}/`);
             return (
               <Link
                 key={board.id}
                 href={`/forum/${board.slug}`}
                 onClick={onDone}
                 className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-sm transition-colors hover:bg-surface-secondary ${
-                  active ? 'bg-surface-secondary font-medium text-foreground' : 'text-muted hover:text-foreground'
+                  active
+                    ? 'bg-surface-secondary font-medium text-foreground'
+                    : 'text-muted hover:text-foreground'
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-1.5">
@@ -338,54 +275,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             );
           })}
         </div>
+      );
+    }
 
-        <Separator />
-
-        <div className="flex flex-col gap-1">
-          <p className="px-2.5 pb-1 text-xs font-medium text-muted">快捷入口</p>
-          <Link
-            href="/downloads"
-            onClick={onDone}
-            className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
-          >
-            <Download className="size-3.5 shrink-0" />
-            <span>资源下载区</span>
-          </Link>
-          {auth ? (
-            <Link
-              href="/dashboard"
-              onClick={onDone}
-              className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors hover:bg-surface-secondary ${
-                isDashboardSection ? 'bg-surface-secondary font-medium text-foreground' : 'text-muted hover:text-foreground'
-              }`}
-            >
-              <Settings className="size-3.5 shrink-0" />
-              <span>个人控制台</span>
-            </Link>
-          ) : null}
-          {staff ? (
-            <>
-              <Link
-                href="/admin"
-                onClick={onDone}
-                className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
-              >
-                <ShieldCheck className="size-3.5 shrink-0" />
-                <span>管理后台</span>
-              </Link>
-              <Link
-                href="/admin/mail"
-                onClick={onDone}
-                className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
-              >
-                <Mail className="size-3.5 shrink-0" />
-                <span>邮件中心</span>
-              </Link>
-            </>
-          ) : null}
-        </div>
-      </div>
-    );
+    return null;
   };
 
   return (
@@ -399,7 +292,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 isIconOnly
                 size="sm"
                 variant="ghost"
-                className="shrink-0 lg:hidden"
+                className="shrink-0 md:hidden"
                 aria-label="打开导航菜单"
                 onPress={() => setMobileNavOpen(true)}
               >
@@ -407,19 +300,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Button>
             ) : null}
 
-            <Link href="/" className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <Link href="/" className="flex shrink-0 items-center gap-2.5">
               <img
                 src="/logo.png"
                 alt={siteConfig.name}
-                className="size-8 shrink-0 rounded-lg object-cover"
+                className="size-7 shrink-0 rounded-lg object-cover"
               />
-              <span className="flex flex-col leading-tight">
-                <span className="whitespace-nowrap text-[15px] font-semibold tracking-tight text-foreground">
-                  {siteConfig.name}
-                </span>
-                <span className="hidden whitespace-nowrap text-[11px] text-muted sm:block">
-                  {siteConfig.tagline}
-                </span>
+              <span className="whitespace-nowrap text-[15px] font-semibold tracking-tight text-foreground">
+                {siteConfig.name}
               </span>
             </Link>
 
@@ -475,7 +363,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <span className="flex items-center gap-2 truncate">
                 <Search className="size-3.5 shrink-0" />
-                <span className="truncate text-xs">搜索帖子、资源或用户…</span>
+                <span className="truncate text-xs">搜索…</span>
               </span>
               <Kbd className="hidden sm:inline-flex" variant="light">
                 <Kbd.Abbr keyValue="command" />
@@ -524,7 +412,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 px-2 text-xs"
                         isDisabled={unreadCount === 0}
                         onPress={() => void handleMarkAllRead()}
                       >
@@ -588,9 +475,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Popover.Content className="w-72" placement="bottom end">
                 <Popover.Dialog>
                   <Popover.Heading className="text-sm font-semibold">外观与主题色</Popover.Heading>
-                  <p className="mt-1 text-xs text-muted">
-                    {auth ? '修改将同步保存到当前账号偏好。' : '保存在本地浏览器，登录后可跨设备同步。'}
-                  </p>
+                  <p className="mt-1 text-xs text-muted">主题色与明暗模式</p>
                   <Separator className="my-3" />
                   <div className="grid grid-cols-2 gap-1.5">
                     {THEME_COLOURS.map((item) => (
@@ -634,7 +519,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Dropdown>
                 <Dropdown.Trigger
                   aria-label="当前用户菜单"
-                  className="flex cursor-pointer items-center gap-2 rounded-full p-0.5 transition-colors hover:bg-surface-secondary focus-visible:outline-2 focus-visible:outline-focus sm:pe-2"
+                  className="flex cursor-pointer items-center gap-2 rounded-field p-0.5 transition-colors hover:bg-surface-secondary focus-visible:outline-2 focus-visible:outline-focus sm:pe-2"
                 >
                   <UserAvatar
                     name={auth.user.displayName}
@@ -788,13 +673,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10 sm:py-16">
           {children}
         </main>
+      ) : isDrawerPage ? (
+        <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-6 sm:px-6 lg:py-8">
+          {children}
+        </main>
+      ) : isLegalPage ? (
+        <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
+          {children}
+        </main>
       ) : (
-        <div className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-8 px-3 py-6 sm:px-6 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-10 lg:py-8">
-          <aside className="hidden lg:block lg:border-r lg:border-separator lg:pr-6">
-            <div className="sticky top-22">{renderSidebar()}</div>
-          </aside>
-          <main className="min-w-0">{children}</main>
-        </div>
+        <main className="mx-auto w-full max-w-5xl flex-1 px-3 py-6 sm:px-6 lg:py-8">
+          {children}
+        </main>
       )}
 
       {/* 克制扁平页脚 */}
@@ -823,25 +713,40 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>AGPL-3.0 开源协议</span>
-            <a
-              href={siteConfig.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 hover:text-foreground hover:underline"
-            >
-              GitHub
-              <ExternalLink className="size-3" />
-            </a>
-            <a
-              href={siteConfig.mirrorUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 hover:text-foreground hover:underline"
-            >
-              Gitee
-              <ExternalLink className="size-3" />
-            </a>
+            <span>AGPL-3.0</span>
+            {siteConfig.sourceUrl ? (
+              <a
+                href={siteConfig.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground hover:underline"
+              >
+                <GitHubIcon className="size-3.5 shrink-0" />
+                <span>GitHub</span>
+              </a>
+            ) : null}
+            {siteConfig.mirrorUrl ? (
+              <a
+                href={siteConfig.mirrorUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground hover:underline"
+              >
+                <GiteeIcon className="size-3.5 shrink-0" />
+                <span>Gitee</span>
+              </a>
+            ) : null}
+            {siteConfig.giteaUrl ? (
+              <a
+                href={siteConfig.giteaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground hover:underline"
+              >
+                <GiteaIcon className="size-3.5 shrink-0" />
+                <span>Gitea</span>
+              </a>
+            ) : null}
           </div>
         </div>
       </footer>
@@ -906,12 +811,19 @@ export function AppShell({ children }: { children: ReactNode }) {
                       setMobileNavOpen(false);
                     }}
                   >
-                    {auth ? '控制台' : '登录'}
+                    {auth ? '个人中心' : '登录'}
                   </Button>
                 )}
               </div>
-              <Separator />
-              {renderSidebar(() => setMobileNavOpen(false))}
+              {(() => {
+                const ctxList = renderMobileContextList(() => setMobileNavOpen(false));
+                return ctxList ? (
+                  <>
+                    <Separator />
+                    {ctxList}
+                  </>
+                ) : null;
+              })()}
             </Drawer.Body>
           </Drawer.Dialog>
         </Drawer.Content>

@@ -2,14 +2,15 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Button, Chip, Spinner, Tabs, toast } from '@heroui/react';
-import { Lock, Settings, UserCheck, UserPlus } from 'lucide-react';
+import { Button, Chip, Spinner, toast } from '@heroui/react';
+import { Lock, Settings, User as UserIcon, UserCheck, UserPlus, Users } from 'lucide-react';
 import { apiFetch, getErrorMessage } from '../lib/api-client';
 import { LEVEL_NAMES } from '../lib/constants';
 import { formatDateTime } from '../lib/format';
 import type { FollowedUserItem, UserProfileView } from '../lib/types';
 import { useApp } from './AppProviders';
 import { MarkdownContent } from './MarkdownContent';
+import { SectionDrawerLayout, type DrawerSectionItem } from './SectionDrawerLayout';
 import { UserAvatar, UserBadgeChips } from './UserIdentity';
 
 export function UserProfileClient({ initialProfile }: { initialProfile: UserProfileView }) {
@@ -82,9 +83,28 @@ export function UserProfileClient({ initialProfile }: { initialProfile: UserProf
 
   const mutual = profile.viewerFollowsTarget && profile.targetFollowsViewer;
 
-  return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      {/* 扁平资料头部 */}
+  const drawerItems: DrawerSectionItem[] = [
+    { id: 'homepage', label: '个人主页', icon: <UserIcon className="size-4" /> },
+    {
+      id: 'following',
+      label: '关注',
+      icon: <UserCheck className="size-4" />,
+      count: profile.followingCount,
+    },
+    {
+      id: 'followers',
+      label: '粉丝',
+      icon: <Users className="size-4" />,
+      count: profile.followerCount,
+    },
+  ];
+
+  const drawerLinks = profile.isSelf
+    ? [{ href: '/dashboard', label: '编辑资料', icon: <Settings className="size-4" /> }]
+    : undefined;
+
+  const topHeader = (
+    <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-5 border-b border-separator pb-6 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-4">
           <UserAvatar
@@ -95,7 +115,7 @@ export function UserProfileClient({ initialProfile }: { initialProfile: UserProf
           />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-semibold tracking-tight">{profile.displayName}</h1>
+              <span className="text-2xl font-semibold tracking-tight">{profile.displayName}</span>
               <UserBadgeChips
                 role={profile.role}
                 level={profile.level}
@@ -118,15 +138,8 @@ export function UserProfileClient({ initialProfile }: { initialProfile: UserProf
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          {profile.isSelf ? (
-            <Link href="/dashboard">
-              <Button size="sm" variant="secondary">
-                <Settings className="size-4" />
-                编辑资料
-              </Button>
-            </Link>
-          ) : (
+        {!profile.isSelf ? (
+          <div className="flex shrink-0 items-center gap-2">
             <Button
               size="sm"
               variant={profile.viewerFollowsTarget ? 'secondary' : 'primary'}
@@ -145,8 +158,8 @@ export function UserProfileClient({ initialProfile }: { initialProfile: UserProf
                 </>
               )}
             </Button>
-          )}
-        </div>
+          </div>
+        ) : null}
       </header>
 
       <dl className="grid grid-cols-4 gap-4 border-b border-separator pb-5 text-center sm:text-left">
@@ -167,42 +180,33 @@ export function UserProfileClient({ initialProfile }: { initialProfile: UserProf
           <dd className="mt-0.5 text-lg font-semibold tabular-nums">{profile.followerCount}</dd>
         </div>
       </dl>
+    </div>
+  );
 
-      <Tabs
-        selectedKey={tab}
-        onSelectionChange={(k) => handleTabChange(String(k) as typeof tab)}
-      >
-        <Tabs.ListContainer>
-          <Tabs.List aria-label="用户主页内容">
-            <Tabs.Tab id="homepage">
-              个人主页
-              <Tabs.Indicator />
-            </Tabs.Tab>
-            <Tabs.Tab id="following">
-              关注 ({profile.followingCount})
-              <Tabs.Indicator />
-            </Tabs.Tab>
-            <Tabs.Tab id="followers">
-              粉丝 ({profile.followerCount})
-              <Tabs.Indicator />
-            </Tabs.Tab>
-          </Tabs.List>
-        </Tabs.ListContainer>
+  return (
+    <SectionDrawerLayout
+      title={profile.displayName}
+      activeId={tab}
+      items={drawerItems}
+      links={drawerLinks}
+      onSelect={(next) => handleTabChange(next as typeof tab)}
+      topHeader={topHeader}
+    >
+      {tab === 'homepage' ? (
+        !profile.homepageVisible ? (
+          <div className="flex items-center gap-2 py-8 text-sm text-muted">
+            <Lock className="size-4" />
+            <span>该用户设置了个人主页可见度限制，当前暂不可见。</span>
+          </div>
+        ) : profile.homepageMd.trim() ? (
+          <MarkdownContent content={profile.homepageMd} />
+        ) : (
+          <p className="py-8 text-sm text-muted">暂无主页介绍。</p>
+        )
+      ) : null}
 
-        <Tabs.Panel id="homepage" className="pt-5">
-          {!profile.homepageVisible ? (
-            <div className="flex items-center gap-2 py-8 text-sm text-muted">
-              <Lock className="size-4" />
-              <span>该用户设置了个人主页可见度限制，当前暂不可见。</span>
-            </div>
-          ) : profile.homepageMd.trim() ? (
-            <MarkdownContent content={profile.homepageMd} />
-          ) : (
-            <p className="py-8 text-sm text-muted">这位成员还没有撰写自定义主页介绍。</p>
-          )}
-        </Tabs.Panel>
-
-        <Tabs.Panel id="following" className="pt-5">
+      {tab === 'following' ? (
+        <div>
           {loadingTab ? (
             <div className="flex justify-center py-8"><Spinner size="sm" /></div>
           ) : followingError || !profile.followingListVisible ? (
@@ -241,9 +245,11 @@ export function UserProfileClient({ initialProfile }: { initialProfile: UserProf
               ))}
             </div>
           )}
-        </Tabs.Panel>
+        </div>
+      ) : null}
 
-        <Tabs.Panel id="followers" className="pt-5">
+      {tab === 'followers' ? (
+        <div>
           {loadingTab ? (
             <div className="flex justify-center py-8"><Spinner size="sm" /></div>
           ) : followersError || !profile.followersListVisible ? (
@@ -282,8 +288,8 @@ export function UserProfileClient({ initialProfile }: { initialProfile: UserProf
               ))}
             </div>
           )}
-        </Tabs.Panel>
-      </Tabs>
-    </div>
+        </div>
+      ) : null}
+    </SectionDrawerLayout>
   );
 }

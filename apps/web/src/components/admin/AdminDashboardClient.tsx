@@ -1,11 +1,22 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Button, Spinner, Tabs } from '@heroui/react';
-import { Mail, ShieldCheck } from 'lucide-react';
+import { Button, Spinner } from '@heroui/react';
+import {
+  FileText,
+  FolderKanban,
+  KeyRound,
+  LayoutGrid,
+  Mail,
+  Settings,
+  ShieldAlert,
+  Ticket,
+  Users,
+} from 'lucide-react';
 import { isStaff } from '../../lib/format';
 import { useApp } from '../AppProviders';
+import { SectionDrawerLayout, type DrawerSectionItem } from '../SectionDrawerLayout';
 import { ApiKeysPanel } from './ApiKeysPanel';
 import { AuditLogsPanel } from './AuditLogsPanel';
 import { BoardsPanel } from './BoardsPanel';
@@ -15,9 +26,34 @@ import { ModerationPanel } from './ModerationPanel';
 import { SettingsPanel } from './SettingsPanel';
 import { UsersBadgesPanel } from './UsersBadgesPanel';
 
+const VALID_SECTIONS = new Set([
+  'moderation',
+  'users',
+  'boards',
+  'cards',
+  'invites',
+  'settings',
+  'api-keys',
+  'audit',
+]);
+
 export function AdminDashboardClient() {
   const { auth, authLoading } = useApp();
-  const [tab, setTab] = useState('moderation');
+  const [section, setSection] = useState('moderation');
+
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get('section');
+    if (param && VALID_SECTIONS.has(param)) {
+      setSection(param);
+    }
+  }, []);
+
+  const handleSelect = (next: string) => {
+    setSection(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set('section', next);
+    window.history.replaceState(null, '', url.toString());
+  };
 
   if (authLoading) {
     return (
@@ -31,7 +67,7 @@ export function AdminDashboardClient() {
     return (
       <div className="flex flex-col items-start gap-4 py-12">
         <h1 className="text-xl font-semibold">需要管理员权限</h1>
-        <p className="text-sm text-muted">只有管理员或站长可以访问综合管理后台。</p>
+        <p className="text-sm text-muted">仅管理员可访问。</p>
         <div className="flex gap-2">
           <Link href="/">
             <Button variant="secondary" size="sm">返回首页</Button>
@@ -47,54 +83,45 @@ export function AdminDashboardClient() {
   }
 
   const isOwner = auth.user.role === 'owner';
+  const activeSection = section === 'api-keys' && !isOwner ? 'moderation' : section;
+
+  const items: DrawerSectionItem[] = [
+    { id: 'moderation', label: '待审队列', icon: <ShieldAlert className="size-4" /> },
+    { id: 'users', label: '用户与徽章', icon: <Users className="size-4" /> },
+    { id: 'boards', label: '论坛版块', icon: <LayoutGrid className="size-4" /> },
+    { id: 'cards', label: '下载与资源', icon: <FolderKanban className="size-4" /> },
+    { id: 'invites', label: '注册码', icon: <Ticket className="size-4" /> },
+    { id: 'settings', label: '站点设置', icon: <Settings className="size-4" /> },
+    {
+      id: 'api-keys',
+      label: 'API 密钥',
+      icon: <KeyRound className="size-4" />,
+      hidden: !isOwner,
+    },
+    { id: 'audit', label: '审计日志', icon: <FileText className="size-4" /> },
+  ];
+
+  const links = [
+    { href: '/admin/mail', label: '邮件中心', icon: <Mail className="size-4" /> },
+    { href: '/dashboard', label: '个人中心', icon: <Settings className="size-4" /> },
+  ];
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-3 border-b border-separator pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="size-5 text-accent" />
-            <h1 className="text-2xl font-semibold tracking-tight">管理后台</h1>
-          </div>
-          <p className="mt-1.5 text-sm text-muted">
-            统一扁平工作台：审核、用户与徽章、版块、下载目录、注册码、站点配置、密钥与审计日志。
-          </p>
-        </div>
-        <Link href="/admin/mail">
-          <Button size="sm" variant="secondary">
-            <Mail className="size-4" />
-            前往邮件中心
-          </Button>
-        </Link>
-      </header>
-
-      <Tabs selectedKey={tab} onSelectionChange={(k) => setTab(String(k))}>
-        <Tabs.ListContainer>
-          <Tabs.List aria-label="管理模块">
-            <Tabs.Tab id="moderation">待审队列<Tabs.Indicator /></Tabs.Tab>
-            <Tabs.Tab id="users">用户与徽章<Tabs.Indicator /></Tabs.Tab>
-            <Tabs.Tab id="boards">论坛版块<Tabs.Indicator /></Tabs.Tab>
-            <Tabs.Tab id="cards">下载卡片与资源<Tabs.Indicator /></Tabs.Tab>
-            <Tabs.Tab id="invites">注册码管理<Tabs.Indicator /></Tabs.Tab>
-            <Tabs.Tab id="settings">站点设置与违禁词<Tabs.Indicator /></Tabs.Tab>
-            {isOwner ? (
-              <Tabs.Tab id="api-keys">开放 API 密钥<Tabs.Indicator /></Tabs.Tab>
-            ) : null}
-            <Tabs.Tab id="audit">审计日志<Tabs.Indicator /></Tabs.Tab>
-          </Tabs.List>
-        </Tabs.ListContainer>
-
-        <Tabs.Panel id="moderation" className="pt-5"><ModerationPanel /></Tabs.Panel>
-        <Tabs.Panel id="users" className="pt-5"><UsersBadgesPanel /></Tabs.Panel>
-        <Tabs.Panel id="boards" className="pt-5"><BoardsPanel /></Tabs.Panel>
-        <Tabs.Panel id="cards" className="pt-5"><CardsResourcesPanel /></Tabs.Panel>
-        <Tabs.Panel id="invites" className="pt-5"><InvitesPanel /></Tabs.Panel>
-        <Tabs.Panel id="settings" className="pt-5"><SettingsPanel /></Tabs.Panel>
-        {isOwner ? (
-          <Tabs.Panel id="api-keys" className="pt-5"><ApiKeysPanel /></Tabs.Panel>
-        ) : null}
-        <Tabs.Panel id="audit" className="pt-5"><AuditLogsPanel /></Tabs.Panel>
-      </Tabs>
-    </div>
+    <SectionDrawerLayout
+      title="管理后台"
+      activeId={activeSection}
+      items={items}
+      links={links}
+      onSelect={handleSelect}
+    >
+      {activeSection === 'moderation' ? <ModerationPanel /> : null}
+      {activeSection === 'users' ? <UsersBadgesPanel /> : null}
+      {activeSection === 'boards' ? <BoardsPanel /> : null}
+      {activeSection === 'cards' ? <CardsResourcesPanel /> : null}
+      {activeSection === 'invites' ? <InvitesPanel /> : null}
+      {activeSection === 'settings' ? <SettingsPanel /> : null}
+      {activeSection === 'api-keys' && isOwner ? <ApiKeysPanel /> : null}
+      {activeSection === 'audit' ? <AuditLogsPanel /> : null}
+    </SectionDrawerLayout>
   );
 }

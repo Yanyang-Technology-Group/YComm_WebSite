@@ -167,10 +167,7 @@ export function CardsResourcesPanel() {
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-4">
         <div className="flex items-center justify-between border-b border-separator pb-3">
-          <div>
-            <h2 className="text-base font-semibold">下载区目录树管理</h2>
-            <p className="text-xs text-muted">支持目录容器（container）、跳转下载（redirect）和资源库入口（resources）。</p>
-          </div>
+          <h2 className="text-sm font-semibold">下载目录</h2>
           <Button size="sm" variant="primary" onPress={openCreate}>
             <Plus className="size-3.5" />
             新建条目

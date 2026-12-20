@@ -13,6 +13,7 @@
       sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     text-rendering: optimizeLegibility;
+    --field-radius: 0.5rem;
   }
 
   /* 无卡片扁平编辑流（Flat Editorial Canvas）：统一纯净画布 + 清晰细分隔线 */
@@ -137,6 +138,111 @@
     background-color: var(--background);
     color: var(--foreground);
     overflow-x: clip;
+  }
+}
+
+@layer components {
+  /* 统一所有按钮、输入控件与交互切换件圆角为 --radius-field（0.5rem / 8px） */
+  .button,
+  .toggle-button,
+  .pagination__link,
+  .color-picker__trigger,
+  .close-button,
+  .tabs__tab,
+  .tabs__indicator {
+    border-radius: var(--radius-field);
+  }
+
+  .tabs__list-container {
+    border-radius: calc(var(--radius-field) + 0.125rem);
+  }
+
+  .button-group .button {
+    border-radius: 0;
+  }
+
+  .button-group--horizontal .button:first-child {
+    border-start-start-radius: var(--radius-field);
+    border-end-start-radius: var(--radius-field);
+  }
+
+  .button-group--horizontal .button:last-child {
+    border-start-end-radius: var(--radius-field);
+    border-end-end-radius: var(--radius-field);
+  }
+
+  .button-group--horizontal .button:first-child:last-child,
+  .button-group--vertical .button:first-child:last-child {
+    border-radius: var(--radius-field);
+  }
+
+  .button-group--vertical .button:first-child {
+    border-start-start-radius: var(--radius-field);
+    border-start-end-radius: var(--radius-field);
+  }
+
+  .button-group--vertical .button:last-child {
+    border-end-start-radius: var(--radius-field);
+    border-end-end-radius: var(--radius-field);
+  }
+
+  /* 统一单行表单控件与默认 md 按钮高度（移动端 40px，桌面端 >=768px 为 36px） */
+  .input {
+    height: 2.5rem;
+    padding-block: 0;
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+
+  .select__trigger,
+  .search-field__group,
+  .color-input-group,
+  .input-group:not(:has([data-slot="input-group-textarea"])) {
+    height: 2.5rem;
+    min-height: 2.5rem;
+    padding-block: 0;
+    align-items: center;
+  }
+
+  .select__value {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+
+  .search-field__input,
+  .color-input-group__input,
+  .input-group__input:not([data-slot="input-group-textarea"]) {
+    height: 100%;
+    padding-block: 0;
+  }
+
+  @media (min-width: 48rem) {
+    .input {
+      height: 2.25rem;
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+    }
+
+    .select__trigger,
+    .search-field__group,
+    .color-input-group,
+    .input-group:not(:has([data-slot="input-group-textarea"])) {
+      height: 2.25rem;
+      min-height: 2.25rem;
+    }
+
+    .select__value {
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+    }
+  }
+
+  /* 避免窄固定宽度容器中原生 input 固有宽度撑破父级 */
+  .textfield > [data-slot="input"],
+  .textfield > [data-slot="textarea"],
+  .select > .select__trigger {
+    width: 100%;
+    min-width: 0;
   }
 }
 

@@ -13,12 +13,22 @@ import {
   Separator,
   Spinner,
   Table,
-  Tabs,
   TextArea,
   TextField,
   toast,
 } from '@heroui/react';
-import { Check, Eye, Mail, Send, Trash2, X } from 'lucide-react';
+import {
+  Check,
+  Eye,
+  FileCode2,
+  Inbox,
+  Send,
+  Settings,
+  ShieldCheck,
+  SquarePen,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { apiFetch, getErrorMessage } from '../../lib/api-client';
 import { formatDateTime, isStaff } from '../../lib/format';
 import type {
@@ -30,6 +40,7 @@ import type {
   SmtpSecurityType,
 } from '../../lib/types';
 import { useApp } from '../AppProviders';
+import { SectionDrawerLayout, type DrawerSectionItem } from '../SectionDrawerLayout';
 
 export function MailCenterClient() {
   const { auth, authLoading } = useApp();
@@ -260,37 +271,36 @@ export function MailCenterClient() {
     }
   };
 
+  const items: DrawerSectionItem[] = [
+    { id: 'compose', label: '撰写与群发', icon: <SquarePen className="size-4" /> },
+    { id: 'campaigns', label: '发送与审批', icon: <Inbox className="size-4" /> },
+    { id: 'templates', label: '预制模板', icon: <FileCode2 className="size-4" /> },
+    {
+      id: 'settings',
+      label: '发件配置',
+      icon: <Settings className="size-4" />,
+      hidden: !isOwner,
+    },
+  ];
+
+  const links = [
+    { href: '/admin', label: '管理后台', icon: <ShieldCheck className="size-4" /> },
+    { href: '/dashboard', label: '个人中心', icon: <Settings className="size-4" /> },
+  ];
+
+  const activeSection = tab === 'settings' && !isOwner ? 'compose' : tab;
+
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-3 border-b border-separator pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <Mail className="size-5 text-accent" />
-            <h1 className="text-2xl font-semibold tracking-tight">邮件中心</h1>
-          </div>
-          <p className="mt-1.5 text-sm text-muted">
-            撰写官方通知邮件、沙箱安全预览、管理模板与站长审批发送队列。
-          </p>
-        </div>
-        <Link href="/admin">
-          <Button size="sm" variant="secondary">返回管理后台</Button>
-        </Link>
-      </header>
-
-      <Tabs selectedKey={tab} onSelectionChange={(k) => setTab(String(k))}>
-        <Tabs.ListContainer>
-          <Tabs.List aria-label="邮件中心分页">
-            <Tabs.Tab id="compose">撰写与群发<Tabs.Indicator /></Tabs.Tab>
-            <Tabs.Tab id="campaigns">发送记录与审批<Tabs.Indicator /></Tabs.Tab>
-            <Tabs.Tab id="templates">预制模板<Tabs.Indicator /></Tabs.Tab>
-            {isOwner ? (
-              <Tabs.Tab id="settings">发件服务配置<Tabs.Indicator /></Tabs.Tab>
-            ) : null}
-          </Tabs.List>
-        </Tabs.ListContainer>
-
-        {/* 撰写与群发 */}
-        <Tabs.Panel id="compose" className="grid grid-cols-1 gap-8 pt-5 xl:grid-cols-2">
+    <SectionDrawerLayout
+      title="邮件中心"
+      activeId={activeSection}
+      items={items}
+      links={links}
+      onSelect={setTab}
+    >
+      {/* 撰写与群发 */}
+      {activeSection === 'compose' ? (
+        <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
           <div className="flex flex-col gap-4">
             {templates.length > 0 ? (
               <Select
@@ -383,7 +393,7 @@ export function MailCenterClient() {
           </div>
 
           <div className="flex flex-col gap-2">
-            <p className="text-xs font-medium text-muted">沙箱预览（iframe sandbox=""）</p>
+            <p className="text-xs font-medium text-muted">邮件预览</p>
             {previewHtml ? (
               <iframe
                 title="邮件预览"
@@ -393,14 +403,16 @@ export function MailCenterClient() {
               />
             ) : (
               <div className="flex h-[520px] items-center justify-center rounded-xl border border-separator bg-surface-secondary/40 text-sm text-muted">
-                点击左侧“安全预览”查看渲染效果
+                点击“预览”查看效果
               </div>
             )}
           </div>
-        </Tabs.Panel>
+        </div>
+      ) : null}
 
-        {/* 发送记录与审批 */}
-        <Tabs.Panel id="campaigns" className="pt-5">
+      {/* 发送记录与审批 */}
+      {activeSection === 'campaigns' ? (
+        <div>
           {campaigns.length === 0 ? (
             <p className="py-12 text-center text-sm text-muted">暂无邮件发送记录</p>
           ) : (
@@ -447,21 +459,19 @@ export function MailCenterClient() {
                       </TextField>
                       <div className="flex gap-2">
                         <Button
-                          size="sm"
                           variant="primary"
                           isDisabled={busy}
                           onPress={() => void handleDecideCampaign(c.id, 'approve')}
                         >
-                          <Check className="size-3.5" />
+                          <Check className="size-4" />
                           批准发送
                         </Button>
                         <Button
-                          size="sm"
                           variant="danger"
                           isDisabled={busy}
                           onPress={() => void handleDecideCampaign(c.id, 'reject')}
                         >
-                          <X className="size-3.5" />
+                          <X className="size-4" />
                           驳回
                         </Button>
                       </div>
@@ -471,14 +481,16 @@ export function MailCenterClient() {
               ))}
             </div>
           )}
-        </Tabs.Panel>
+        </div>
+      ) : null}
 
-        {/* 预制模板 */}
-        <Tabs.Panel id="templates" className="flex flex-col gap-6 pt-5">
+      {/* 预制模板 */}
+      {activeSection === 'templates' ? (
+        <div className="flex flex-col gap-6">
           {isOwner ? (
             <div className="flex flex-col gap-3 border-b border-separator pb-5">
               <p className="text-xs text-muted">
-                可将当前“撰写与群发”标签页中的主题、副标题、背景与正文保存为新模板或覆盖现有模板。
+                可将“撰写与群发”中的当前内容保存为模板。
               </p>
               <div className="flex flex-wrap items-end gap-3">
                 <TextField className="w-64">
@@ -490,11 +502,11 @@ export function MailCenterClient() {
                     placeholder="如：版本更新通知"
                   />
                 </TextField>
-                <Button size="sm" variant="primary" isDisabled={busy} onPress={() => void handleSaveTemplate()}>
+                <Button variant="primary" isDisabled={busy} onPress={() => void handleSaveTemplate()}>
                   {editingTplId ? '更新选中模板' : '保存为新模板'}
                 </Button>
                 {editingTplId ? (
-                  <Button size="sm" variant="ghost" onPress={() => { setEditingTplId(null); setTplName(''); }}>
+                  <Button variant="ghost" onPress={() => { setEditingTplId(null); setTplName(''); }}>
                     取消编辑
                   </Button>
                 ) : null}
@@ -568,11 +580,12 @@ export function MailCenterClient() {
               </Table.Content>
             </Table.ScrollContainer>
           </Table>
-        </Tabs.Panel>
+        </div>
+      ) : null}
 
-        {/* 发件服务配置（仅站长） */}
-        {isOwner ? (
-          <Tabs.Panel id="settings" className="max-w-xl flex flex-col gap-4 pt-5">
+      {/* 发件服务配置（仅站长） */}
+      {isOwner && activeSection === 'settings' ? (
+        <div className="flex max-w-xl flex-col gap-4">
             {mailConfig ? (
               <Alert status={mailConfig.configured ? 'success' : 'warning'} className="rounded-xl shadow-none">
                 <Alert.Indicator />
@@ -665,9 +678,8 @@ export function MailCenterClient() {
                 {busy ? '保存中…' : '保存发件配置'}
               </Button>
             </div>
-          </Tabs.Panel>
-        ) : null}
-      </Tabs>
-    </div>
+        </div>
+      ) : null}
+    </SectionDrawerLayout>
   );
 }
