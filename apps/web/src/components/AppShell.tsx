@@ -86,6 +86,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [resendingGate, setResendingGate] = useState<'email' | 'device' | null>(null);
 
   const isAuthPage = AUTH_ROUTES.has(pathname);
+  const isHomePage = pathname === '/';
   const isForumSection = pathname.startsWith('/forum');
   const isDownloadsSection = pathname.startsWith('/downloads');
   const isDrawerPage =
@@ -671,6 +672,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* 主体布局 */}
       {isAuthPage ? (
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10 sm:py-16">
+          {children}
+        </main>
+      ) : isHomePage ? (
+        <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 sm:px-6 lg:px-8">
           {children}
         </main>
       ) : isDrawerPage ? (

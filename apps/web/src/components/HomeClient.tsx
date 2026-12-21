@@ -2,194 +2,137 @@
 
 import Link from 'next/link';
 import { Alert, Button } from '@heroui/react';
-import { ArrowRight, Download, Folder, MessageSquare, Pin } from 'lucide-react';
-import { formatRelativeTime } from '../lib/format';
-import type { BoardItem, DownloadCardItem, TopicItem } from '../lib/types';
+import { ArrowRight, Download, MessageSquare } from 'lucide-react';
 import { useApp } from './AppProviders';
-
-export interface HomeTopicEntry {
-  boardSlug: string;
-  boardName: string;
-  topic: TopicItem;
-}
 
 interface HomeClientProps {
   announcement: string;
-  boards: BoardItem[];
-  recentTopics: HomeTopicEntry[];
-  topCards: DownloadCardItem[];
+  boardCount: number;
+  totalTopics: number;
+  topCardCount: number;
+  allCardCount: number;
 }
 
-export function HomeClient({ announcement, boards, recentTopics, topCards }: HomeClientProps) {
+export function HomeClient({
+  announcement,
+  boardCount,
+  totalTopics,
+  topCardCount,
+  allCardCount,
+}: HomeClientProps) {
   const { siteConfig, auth } = useApp();
-  const totalTopics = boards.reduce((sum, b) => sum + (b.topic_count ?? 0), 0);
   const noticeText = announcement.trim() || siteConfig.siteNotice.text.trim();
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-1 flex-col">
       {noticeText ? (
-        <Alert status="accent" className="rounded-xl shadow-none">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>公告</Alert.Title>
-            <Alert.Description>
-              {noticeText}
-              {!announcement.trim() && siteConfig.siteNotice.href ? (
-                <Link
-                  href={siteConfig.siteNotice.href}
-                  className="ml-2 font-medium text-accent underline"
-                >
-                  详情
-                </Link>
-              ) : null}
-            </Alert.Description>
-          </Alert.Content>
-        </Alert>
+        <div className="pt-6">
+          <Alert status="accent" className="rounded-xl shadow-none">
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Title>公告</Alert.Title>
+              <Alert.Description>
+                {noticeText}
+                {!announcement.trim() && siteConfig.siteNotice.href ? (
+                  <Link
+                    href={siteConfig.siteNotice.href}
+                    className="ml-2 font-medium text-accent underline"
+                  >
+                    详情
+                  </Link>
+                ) : null}
+              </Alert.Description>
+            </Alert.Content>
+          </Alert>
+        </div>
       ) : null}
 
       {/* 门户首屏 */}
-      <section className="flex flex-col items-center border-b border-separator py-10 text-center sm:py-16">
+      <section className="relative flex flex-1 flex-col items-center justify-center overflow-hidden py-16 text-center sm:py-24 lg:py-28">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-full"
+          style={{
+            background:
+              'radial-gradient(60% 70% at 50% 0%, color-mix(in oklab, var(--accent) 8%, transparent), transparent 72%)',
+          }}
+        />
         <img
           src="/logo.png"
           alt={siteConfig.name}
-          className="size-12 rounded-xl object-cover"
+          className="size-16 rounded-2xl object-cover ring-1 ring-separator/80 sm:size-20"
         />
-        <h1 className="mt-4 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+        <h1 className="mt-6 text-5xl font-semibold leading-[1.08] tracking-[-0.03em] text-foreground sm:text-6xl lg:text-7xl">
           {siteConfig.name}
         </h1>
-        <p className="mt-2 text-sm text-muted sm:text-[15px]">{siteConfig.tagline}</p>
+        <p className="mt-5 text-lg tracking-wide text-muted sm:text-xl">
+          {siteConfig.tagline}
+        </p>
 
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+        <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
           <Link href="/forum">
-            <Button variant="primary">
-              <MessageSquare className="size-4" />
+            <Button variant="primary" size="lg" className="px-6">
+              <MessageSquare className="size-4.5" />
               进入论坛
             </Button>
           </Link>
           <Link href="/downloads">
-            <Button variant="secondary">
-              <Download className="size-4" />
+            <Button variant="secondary" size="lg" className="px-6">
+              <Download className="size-4.5" />
               资源下载
             </Button>
           </Link>
           <Link href={auth ? '/dashboard' : '/login'}>
-            <Button variant="ghost">{auth ? '个人中心' : '登录'}</Button>
+            <Button variant="outline" size="lg" className="px-6">
+              {auth ? '个人中心' : '登录'}
+            </Button>
           </Link>
         </div>
-
-        <p className="mt-6 text-xs text-muted tabular-nums">
-          {boards.length} 个版块 · {totalTopics} 篇主题 · {topCards.length} 个下载目录
-        </p>
       </section>
 
-      {/* 双栏入口目录 */}
-      <div className="grid grid-cols-1 gap-10 md:grid-cols-2">
-        <section>
-          <div className="flex items-center justify-between border-b border-separator pb-2.5">
-            <h2 className="text-sm font-semibold text-foreground">论坛版块</h2>
-            <Link
-              href="/forum"
-              className="inline-flex items-center gap-1 text-xs text-muted transition-colors hover:text-foreground"
-            >
-              全部
-              <ArrowRight className="size-3.5" />
-            </Link>
+      {/* 双柱主入口 */}
+      <section
+        aria-label="主要入口"
+        className="grid grid-cols-1 divide-y divide-separator border-t border-separator md:grid-cols-2 md:divide-x md:divide-y-0"
+      >
+        <Link
+          href="/forum"
+          className="group flex items-end justify-between gap-6 py-10 transition-colors hover:bg-surface-secondary/35 md:py-12 md:pr-12"
+        >
+          <div className="min-w-0">
+            <span className="font-mono text-xs tracking-wider text-muted tabular-nums">01</span>
+            <h2 className="mt-2.5 text-2xl font-semibold tracking-tight text-foreground sm:text-[26px]">
+              社区论坛
+            </h2>
+            <p className="mt-2 text-sm text-muted tabular-nums">
+              {boardCount} 个版块 · {totalTopics} 篇主题
+            </p>
           </div>
-          {boards.length === 0 ? (
-            <p className="py-6 text-sm text-muted">暂无版块</p>
-          ) : (
-            <div className="divide-y divide-separator border-b border-separator">
-              {boards.slice(0, 6).map((board) => (
-                <Link
-                  key={board.id}
-                  href={`/forum/${encodeURIComponent(board.slug)}`}
-                  className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-sm transition-colors hover:bg-surface-secondary/60"
-                >
-                  <span className="truncate font-medium text-foreground">{board.name}</span>
-                  <span className="shrink-0 text-xs text-muted tabular-nums">
-                    {board.topic_count ?? 0}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-muted transition-colors group-hover:text-accent">
+            <span>进入</span>
+            <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </Link>
 
-        <section>
-          <div className="flex items-center justify-between border-b border-separator pb-2.5">
-            <h2 className="text-sm font-semibold text-foreground">下载目录</h2>
-            <Link
-              href="/downloads"
-              className="inline-flex items-center gap-1 text-xs text-muted transition-colors hover:text-foreground"
-            >
-              全部
-              <ArrowRight className="size-3.5" />
-            </Link>
+        <Link
+          href="/downloads"
+          className="group flex items-end justify-between gap-6 py-10 transition-colors hover:bg-surface-secondary/35 md:py-12 md:pl-12"
+        >
+          <div className="min-w-0">
+            <span className="font-mono text-xs tracking-wider text-muted tabular-nums">02</span>
+            <h2 className="mt-2.5 text-2xl font-semibold tracking-tight text-foreground sm:text-[26px]">
+              资源下载
+            </h2>
+            <p className="mt-2 text-sm text-muted tabular-nums">
+              {topCardCount} 个目录 · {allCardCount} 项内容
+            </p>
           </div>
-          {topCards.length === 0 ? (
-            <p className="py-6 text-sm text-muted">暂无目录</p>
-          ) : (
-            <div className="divide-y divide-separator border-b border-separator">
-              {topCards.slice(0, 6).map((card) => (
-                <Link
-                  key={card.id}
-                  href={`/downloads/card/${card.id}`}
-                  className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-sm transition-colors hover:bg-surface-secondary/60"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    {card.kind === 'redirect' ? (
-                      <Download className="size-3.5 shrink-0 text-accent" />
-                    ) : (
-                      <Folder className="size-3.5 shrink-0 text-muted" />
-                    )}
-                    <span className="truncate font-medium text-foreground">{card.title}</span>
-                  </span>
-                  <ArrowRight className="size-3.5 shrink-0 text-muted" />
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* 近期主题（极简 5 条单行列表） */}
-      {recentTopics.length > 0 ? (
-        <section>
-          <div className="flex items-center justify-between border-b border-separator pb-2.5">
-            <h2 className="text-sm font-semibold text-foreground">近期主题</h2>
-            <Link
-              href="/forum"
-              className="inline-flex items-center gap-1 text-xs text-muted transition-colors hover:text-foreground"
-            >
-              进入论坛
-              <ArrowRight className="size-3.5" />
-            </Link>
-          </div>
-          <div className="divide-y divide-separator border-b border-separator">
-            {recentTopics.slice(0, 5).map(({ boardSlug, boardName, topic }) => (
-              <Link
-                key={topic.id}
-                href={`/forum/${encodeURIComponent(boardSlug)}/${topic.id}`}
-                className="-mx-2 flex flex-col gap-1 rounded-lg px-2 py-3 transition-colors hover:bg-surface-secondary/60 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-              >
-                <span className="flex min-w-0 items-center gap-2 text-sm">
-                  {topic.is_pinned ? (
-                    <Pin className="size-3.5 shrink-0 text-warning" />
-                  ) : null}
-                  <span className="truncate font-medium text-foreground">{topic.title}</span>
-                </span>
-                <span className="flex shrink-0 items-center gap-3 text-xs text-muted tabular-nums">
-                  <span>{boardName}</span>
-                  <time dateTime={topic.created_at}>
-                    {formatRelativeTime(topic.created_at)}
-                  </time>
-                  <span>{topic.reply_count} 回复</span>
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ) : null}
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-muted transition-colors group-hover:text-accent">
+            <span>浏览</span>
+            <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </Link>
+      </section>
     </div>
   );
 }
