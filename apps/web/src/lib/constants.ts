@@ -54,14 +54,15 @@ export const FEATURE_SETTING_LABELS: ReadonlyArray<{
   label: string;
   description: string;
   type: 'boolean' | 'string';
+  defaultValue: boolean | string;
 }> = [
-  { key: 'forumEnabled', label: '启用论坛模块', description: '关闭后访客与成员均无法访问论坛接口', type: 'boolean' },
-  { key: 'downloadsEnabled', label: '启用下载区', description: '关闭后下载区入口将不可用', type: 'boolean' },
-  { key: 'downloadsFetchEnabled', label: '允许获取下载链接', description: '关闭后资源仍可浏览，但无法发起下载', type: 'boolean' },
-  { key: 'registrationOpen', label: '开放新用户注册', description: '关闭后需由管理员协助创建账号', type: 'boolean' },
-  { key: 'emailVerificationRequired', label: '注册需验证邮箱', description: '开启后未验证账号受限于验证提示门禁', type: 'boolean' },
-  { key: 'pointsEnabled', label: '显示积分字段', description: '仅用于信息展示（积分功能预留）', type: 'boolean' },
-  { key: 'announcement', label: '站点公告横幅', description: '留空则隐藏首页顶部公告条', type: 'string' },
+  { key: 'forumEnabled', label: '启用论坛模块', description: '关闭后访客与成员均无法访问论坛接口', type: 'boolean', defaultValue: true },
+  { key: 'downloadsEnabled', label: '启用下载区', description: '关闭后下载区入口将不可用', type: 'boolean', defaultValue: true },
+  { key: 'downloadsFetchEnabled', label: '允许获取下载链接', description: '关闭后资源仍可浏览，但无法发起下载', type: 'boolean', defaultValue: true },
+  { key: 'registrationOpen', label: '开放新用户注册', description: '关闭后需由管理员协助创建账号', type: 'boolean', defaultValue: true },
+  { key: 'emailVerificationRequired', label: '注册需验证邮箱', description: '开启后未验证账号受限于验证提示门禁', type: 'boolean', defaultValue: true },
+  { key: 'pointsEnabled', label: '显示积分字段', description: '仅用于信息展示（积分功能预留）', type: 'boolean', defaultValue: false },
+  { key: 'announcement', label: '站点公告横幅', description: '留空则隐藏首页顶部公告条', type: 'string', defaultValue: '' },
 ];
 
 export const OAUTH_ERROR_MESSAGES: Record<string, string> = {

@@ -5,9 +5,10 @@ import { HomeClient, type HomeTopicEntry } from '../components/HomeClient';
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const [boardsRes, cardsRes] = await Promise.all([
+  const [boardsRes, cardsRes, siteSettingsRes] = await Promise.all([
     serverApiGet<{ boards: BoardItem[] }>('/api/forum/boards'),
     serverApiGet<{ cards: DownloadCardItem[] }>('/api/downloads/cards'),
+    serverApiGet<{ announcement: string }>('/api/site-settings'),
   ]);
 
   const boards = boardsRes?.boards ?? [];
@@ -37,7 +38,7 @@ export default async function HomePage() {
 
   return (
     <HomeClient
-      announcement=""
+      announcement={siteSettingsRes?.announcement ?? ''}
       boards={boards}
       recentTopics={recentTopics}
       topCards={topCards}

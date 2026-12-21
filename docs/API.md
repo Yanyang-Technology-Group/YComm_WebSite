@@ -65,6 +65,7 @@ JSON 请求使用 `Content-Type: application/json`。文件和图片上传使用
 | 方法与路径 | 鉴权 | 参数/请求 | 成功响应与行为 |
 |---|---|---|---|
 | `GET /api/healthz` | 公开 | 无 | 不使用标准 `data` 信封。数据库可用时 HTTP 200：`{ ok: true, service, name, version, db: "up", time }`；探测失败时 HTTP 503、`ok: false`, `db: "down"`。会实际执行数据库查询。 |
+| `GET /api/site-settings` | 公开 | 无 | 返回 `{ announcement }`（站点顶部公告横幅文本，未设置或异常时为空字符串）。 |
 
 ## 认证与账号 `/api/auth`
 

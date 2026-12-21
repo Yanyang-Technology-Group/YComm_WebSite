@@ -1,28 +1,58 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Button, Input, Label, Spinner, Switch, TextArea, TextField, toast } from '@heroui/react';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Button, Input, Label, Spinner, Switch, TextArea, TextField, toast } from '@heroui/react';
 import { apiFetch, getErrorMessage } from '../../lib/api-client';
 import { FEATURE_SETTING_LABELS } from '../../lib/constants';
+
+interface RuntimeSettingRow {
+  key: string;
+  value: unknown;
+}
 
 export function SettingsPanel() {
   const [settings, setSettings] = useState<Record<string, unknown>>({});
   const [announcement, setAnnouncement] = useState('');
   const [bannedWordsText, setBannedWordsText] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
+
+  const bannedWordCount = useMemo(
+    () => bannedWordsText.split(/\r?\n/).filter((w) => w.trim().length > 0).length,
+    [bannedWordsText],
+  );
 
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const res = await apiFetch<{ settings: Record<string, unknown> }>('/api/admin/settings');
-      const data = res.settings ?? {};
-      setSettings(data);
-      setAnnouncement(typeof data.announcement === 'string' ? data.announcement : '');
-      const words = Array.isArray(data.bannedWords) ? (data.bannedWords as string[]) : [];
+      const res = await apiFetch<{
+        settings: RuntimeSettingRow[] | Record<string, unknown>;
+      }>('/api/admin/settings');
+      const next: Record<string, unknown> = {};
+      for (const item of FEATURE_SETTING_LABELS) {
+        next[item.key] = item.defaultValue;
+      }
+      if (Array.isArray(res.settings)) {
+        for (const row of res.settings) {
+          if (row && typeof row.key === 'string') {
+            next[row.key] = row.value;
+          }
+        }
+      } else if (res.settings && typeof res.settings === 'object') {
+        Object.assign(next, res.settings);
+      }
+      setSettings(next);
+      setAnnouncement(typeof next.announcement === 'string' ? next.announcement : '');
+      const words = Array.isArray(next.bannedWords)
+        ? next.bannedWords.filter((w): w is string => typeof w === 'string')
+        : [];
       setBannedWordsText(words.join('\n'));
     } catch (err) {
-      toast.danger(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setLoadError(msg);
+      toast.danger(msg);
     } finally {
       setLoading(false);
     }
@@ -49,6 +79,23 @@ export function SettingsPanel() {
     return (
       <div className="flex justify-center py-10">
         <Spinner size="sm" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex flex-col items-start gap-3 py-4">
+        <Alert status="danger" className="rounded-xl shadow-none">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Title>加载站点设置失败</Alert.Title>
+            <Alert.Description>{loadError}</Alert.Description>
+          </Alert.Content>
+        </Alert>
+        <Button variant="secondary" onPress={() => void load()}>
+          重试
+        </Button>
       </div>
     );
   }
@@ -99,10 +146,10 @@ export function SettingsPanel() {
 
       <section className="flex flex-col gap-3">
         <TextField fullWidth>
-          <Label>违禁词列表（每行一个）</Label>
+          <Label>违禁词列表（共 {bannedWordCount} 条，每行一个）</Label>
           <TextArea
             variant="secondary"
-            rows={6}
+            rows={10}
             value={bannedWordsText}
             onChange={(e) => setBannedWordsText(e.target.value)}
             placeholder="每行输入一个违禁词…"
@@ -114,7 +161,7 @@ export function SettingsPanel() {
             isDisabled={savingKey === 'bannedWords'}
             onPress={() => {
               const list = bannedWordsText
-                .split('\n')
+                .split(/\r?\n/)
                 .map((w) => w.trim())
                 .filter(Boolean);
               void saveSetting('bannedWords', list);
