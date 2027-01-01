@@ -205,6 +205,7 @@ export function CardsResourcesPanel() {
                 <Table.Column>可见度</Table.Column>
                 <Table.Column>审核状态</Table.Column>
                 <Table.Column>排序</Table.Column>
+                <Table.Column>创建时间</Table.Column>
                 <Table.Column className="text-right">操作</Table.Column>
               </Table.Header>
               <Table.Body>
@@ -235,6 +236,9 @@ export function CardsResourcesPanel() {
                       </Chip>
                     </Table.Cell>
                     <Table.Cell className="tabular-nums text-xs">{card.position}</Table.Cell>
+                    <Table.Cell className="whitespace-nowrap text-xs text-muted tabular-nums">
+                      <CardCreationTime createdAt={card.createdAt} />
+                    </Table.Cell>
                     <Table.Cell className="text-right">
                       <div className="inline-flex items-center gap-1">
                         <Button isIconOnly size="sm" variant="ghost" aria-label="上移" onPress={() => void handleMove(card.id, 'up')}>
@@ -355,7 +359,10 @@ export function CardsResourcesPanel() {
                       .map((card) => (
                         <ListBox.Item key={card.id} id={card.id} textValue={card.title}>
                           <Label className="min-w-0 truncate">{card.title}</Label>
-                          <Description>{CARD_VISIBILITY_LABELS[card.visibility]}</Description>
+                          <Description className="flex flex-wrap gap-x-2">
+                            <span>{CARD_VISIBILITY_LABELS[card.visibility]}</span>
+                            <span>创建于 <CardCreationTime createdAt={card.createdAt} /></span>
+                          </Description>
                           <ListBox.ItemIndicator />
                         </ListBox.Item>
                       ))}
@@ -448,4 +455,9 @@ export function CardsResourcesPanel() {
       </Modal.Backdrop>
     </div>
   );
+}
+
+function CardCreationTime({ createdAt }: { createdAt: string }) {
+  const label = formatDateTime(createdAt);
+  return label ? <time dateTime={createdAt}>{label}</time> : '—';
 }

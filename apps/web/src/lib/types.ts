@@ -413,6 +413,7 @@ export interface AdminCardItem {
   visibility: 'public' | 'login' | 'invite' | 'staff';
   position: number;
   status: string;
+  createdAt: string;
 }
 
 export interface AdminResourceItem {

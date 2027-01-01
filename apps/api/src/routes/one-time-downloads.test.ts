@@ -55,6 +55,13 @@ async function issue(role = 'member') {
   return data as { url: string; expiresAt: string };
 }
 
+it('returns the stored card creation time in the admin list', async () => {
+  const response = await request('/api/admin/cards', 'owner');
+  expect(response.status).toBe(200);
+  const { data } = await response.json();
+  expect(data.cards).toContainEqual(expect.objectContaining({ id: card.id, createdAt: card.created_at.toISOString() }));
+});
+
 describe('one-time download links', () => {
   it('defaults the button off and lets staff configure it through the admin API', async () => {
     const created = await request('/api/admin/cards', 'owner', 'POST', { title: 'Default off', kind: 'redirect', redirectUrl: sourceUrl });

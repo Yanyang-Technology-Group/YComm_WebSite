@@ -69,6 +69,7 @@
 | `redirectUrl` | string \| null | 仅 `kind=redirect` 用：点击跳转的地址 |
 | `subtitleUrl` | string \| null | 遗留字段，现已不用（简介里的链接请直接写 Markdown） |
 | `status` | `pending` \| `approved` \| `rejected` | **只读**。管理员创建 = `pending`（前台不可见）；站长创建 = `approved` |
+| `createdAt` | ISO 8601 字符串 | **只读**。卡片创建时间（UTC） |
 
 > ⚠️ **最容易踩的坑**：管理员建的卡片是 `pending`，前台看不到，需要站长审核
 > （`POST /api/admin/cards/:id/review`）。**用站长密钥建卡则直接 `approved`。**

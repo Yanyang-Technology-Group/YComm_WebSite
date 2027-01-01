@@ -947,6 +947,7 @@ function adminCard(card: {
   visibility: string;
   position: number;
   status: string;
+  created_at: Date;
 }) {
   return {
     id: card.id,
@@ -963,5 +964,6 @@ function adminCard(card: {
     visibility: card.visibility,
     position: card.position,
     status: card.status,
+    createdAt: card.created_at.toISOString(),
   };
 }
