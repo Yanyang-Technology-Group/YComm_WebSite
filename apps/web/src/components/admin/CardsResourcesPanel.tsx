@@ -1,9 +1,12 @@
 'use client';
 
+import { allowedChildCardVisibilities, CARD_VISIBILITIES, type CardVisibility } from '@ycomm/config';
 import { useEffect, useState } from 'react';
 import {
   Button,
   Chip,
+  ComboBox,
+  Description,
   Input,
   Label,
   ListBox,
@@ -16,12 +19,15 @@ import {
   TextField,
   toast,
 } from '@heroui/react';
-import { ArrowDown, ArrowUp, Check, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, LockKeyhole, Plus, Trash2, X } from 'lucide-react';
 import { apiFetch, getErrorMessage } from '../../lib/api-client';
 import { VISIBILITY_LABELS } from '../../lib/constants';
 import { formatDateTime } from '../../lib/format';
 import type { AdminCardItem, AdminResourceItem } from '../../lib/types';
 import { useApp } from '../AppProviders';
+
+const ROOT_CARD_KEY = '__root__';
+const CARD_VISIBILITY_LABELS: Record<string, string> = { ...VISIBILITY_LABELS, staff: '仅管理' };
 
 export function CardsResourcesPanel() {
   const { auth } = useApp();
@@ -41,8 +47,20 @@ export function CardsResourcesPanel() {
   const [redirectUrl, setRedirectUrl] = useState('');
   const [redirectProxy, setRedirectProxy] = useState(true);
   const [oneTimeLinkEnabled, setOneTimeLinkEnabled] = useState(false);
-  const [visibility, setVisibility] = useState<'public' | 'login' | 'invite' | 'staff'>('public');
+  const [visibility, setVisibility] = useState<CardVisibility>('public');
   const [saving, setSaving] = useState(false);
+
+  const selectedParent = cards.find((card) => card.id === parentId);
+  const allowedVisibilities = allowedChildCardVisibilities(editing ? null : selectedParent?.visibility ?? null);
+  const disabledVisibilities = CARD_VISIBILITIES.filter((option) => !allowedVisibilities.includes(option));
+
+  const selectParent = (nextParentId: string) => {
+    setParentId(nextParentId);
+    if (editing) return;
+    const parent = cards.find((card) => card.id === nextParentId);
+    const allowed = allowedChildCardVisibilities(parent?.visibility ?? null);
+    setVisibility((current) => allowed.includes(current) ? current : allowed[0] ?? current);
+  };
 
   const loadCards = async () => {
     const res = await apiFetch<{ cards: AdminCardItem[] }>('/api/admin/cards');
@@ -88,6 +106,10 @@ export function CardsResourcesPanel() {
   };
 
   const handleSave = async () => {
+    if (!allowedVisibilities.includes(visibility)) {
+      toast.warning('请选择不低于父容器的可见度');
+      return;
+    }
     if (!title.trim()) {
       toast.warning('请填写卡片标题');
       return;
@@ -200,7 +222,7 @@ export function CardsResourcesPanel() {
                     <Table.Cell><Chip size="sm" variant="tertiary">{card.kind}</Chip></Table.Cell>
                     <Table.Cell>
                       <Chip size="sm" variant="soft">
-                        {VISIBILITY_LABELS[card.visibility] ?? card.visibility}
+                        {CARD_VISIBILITY_LABELS[card.visibility] ?? card.visibility}
                       </Chip>
                     </Table.Cell>
                     <Table.Cell>
@@ -311,6 +333,35 @@ export function CardsResourcesPanel() {
                 <Label>副标题 / 简介</Label>
                 <Input variant="secondary" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} />
               </TextField>
+              <ComboBox
+                fullWidth
+                selectedKey={parentId || ROOT_CARD_KEY}
+                onSelectionChange={(key) => {
+                  if (typeof key === 'string') selectParent(key === ROOT_CARD_KEY ? '' : key);
+                }}
+              >
+                <Label>父容器</Label>
+                <ComboBox.InputGroup>
+                  <Input placeholder="搜索容器名称" />
+                  <ComboBox.Trigger />
+                </ComboBox.InputGroup>
+                <ComboBox.Popover>
+                  <ListBox renderEmptyState={() => '没有匹配的容器'}>
+                    <ListBox.Item id={ROOT_CARD_KEY} textValue="根目录">
+                      根目录<ListBox.ItemIndicator />
+                    </ListBox.Item>
+                    {cards
+                      .filter((card) => card.id !== editing?.id && (editing || card.kind === 'container'))
+                      .map((card) => (
+                        <ListBox.Item key={card.id} id={card.id} textValue={card.title}>
+                          <Label className="min-w-0 truncate">{card.title}</Label>
+                          <Description>{CARD_VISIBILITY_LABELS[card.visibility]}</Description>
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                  </ListBox>
+                </ComboBox.Popover>
+              </ComboBox>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Select
                   fullWidth
@@ -329,42 +380,37 @@ export function CardsResourcesPanel() {
                 </Select>
                 <Select
                   fullWidth
-                  selectedKey={visibility}
-                  onSelectionChange={(k) => setVisibility(String(k) as typeof visibility)}
+                  selectedKey={allowedVisibilities.includes(visibility) ? visibility : null}
+                  placeholder="无可用权限"
+                  disabledKeys={disabledVisibilities}
+                  onSelectionChange={(key) => {
+                    const option = allowedVisibilities.find((item) => item === key);
+                    if (option) setVisibility(option);
+                  }}
                 >
                   <Label>可见度</Label>
                   <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
                   <Select.Popover>
                     <ListBox>
-                      <ListBox.Item id="public" textValue="公开">公开<ListBox.ItemIndicator /></ListBox.Item>
-                      <ListBox.Item id="login" textValue="需登录">需登录<ListBox.ItemIndicator /></ListBox.Item>
-                      <ListBox.Item id="invite" textValue="需注册码">需注册码<ListBox.ItemIndicator /></ListBox.Item>
-                      <ListBox.Item id="staff" textValue="仅管理">仅管理<ListBox.ItemIndicator /></ListBox.Item>
-                    </ListBox>
-                  </Select.Popover>
-                </Select>
-              </div>
-              <Select
-                fullWidth
-                selectedKey={parentId || '__root__'}
-                onSelectionChange={(k) => setParentId(k === '__root__' ? '' : String(k))}
-              >
-                <Label>所属父级</Label>
-                <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    <ListBox.Item id="__root__" textValue="根目录">根目录<ListBox.ItemIndicator /></ListBox.Item>
-                    {cards
-                      .filter((c) => c.id !== editing?.id)
-                      .map((c) => (
-                        <ListBox.Item key={c.id} id={c.id} textValue={c.title}>
-                          {c.title}
-                          <ListBox.ItemIndicator />
+                      {CARD_VISIBILITIES.map((option) => (
+                        <ListBox.Item key={option} id={option} textValue={CARD_VISIBILITY_LABELS[option]}>
+                          {CARD_VISIBILITY_LABELS[option]}
+                          {disabledVisibilities.includes(option) ? (
+                            <LockKeyhole aria-hidden="true" className="ms-auto size-3.5" />
+                          ) : <ListBox.ItemIndicator />}
                         </ListBox.Item>
                       ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
+                    </ListBox>
+                  </Select.Popover>
+                  {!editing && selectedParent ? (
+                    <Description aria-live="polite">
+                      {allowedVisibilities.length > 0
+                        ? `父容器：${CARD_VISIBILITY_LABELS[selectedParent.visibility]}。新卡片可见度必须大于等于父容器。`
+                        : '没有可用的可见度。'}
+                    </Description>
+                  ) : null}
+                </Select>
+              </div>
               {kind === 'redirect' ? (
                 <>
                   <TextField fullWidth>
@@ -393,7 +439,7 @@ export function CardsResourcesPanel() {
             </Modal.Body>
             <Modal.Footer>
               <Button variant="secondary" onPress={() => setModalOpen(false)}>取消</Button>
-              <Button variant="primary" isDisabled={saving} onPress={() => void handleSave()}>
+              <Button variant="primary" isDisabled={saving || !allowedVisibilities.includes(visibility)} onPress={() => void handleSave()}>
                 {saving ? '保存中…' : '保存'}
               </Button>
             </Modal.Footer>

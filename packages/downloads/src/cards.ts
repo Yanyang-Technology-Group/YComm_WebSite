@@ -1,11 +1,12 @@
 import { and, asc, eq, gte, isNull, ne, sql } from 'drizzle-orm';
+import { allowedChildCardVisibilities, type CardVisibility } from '@ycomm/config';
 import { schema, type Db } from '@ycomm/db';
 import { errors } from '@ycomm/kernel';
 import type { AccessSubject } from '@ycomm/access';
 
 export type CardRow = typeof schema.downloadCards.$inferSelect;
 export type CardKind = CardRow['kind'];
-export type CardVisibility = 'public' | 'login' | 'invite' | 'staff';
+export type { CardVisibility } from '@ycomm/config';
 
 /**
  * 卡片可见性：
@@ -132,7 +133,26 @@ async function topPosition(db: Db, parentId: string | null): Promise<number> {
   return (rows[0]?.min ?? 0) - 1;
 }
 
+async function validateCardParent(db: Db, parentId: string | null, visibility: CardVisibility) {
+  if (parentId === null) return;
+  const parent = await getCard(db, parentId);
+  if (!parent) throw errors.notFound('找不到父容器');
+  if (parent.kind !== 'container') throw errors.conflict('只能在目录容器下新建卡片');
+  if (!allowedChildCardVisibilities(parent.visibility).includes(visibility)) {
+    throw errors.conflict('新建卡片的可见度必须大于等于父容器');
+  }
+}
+
 export async function createCard(
+  db: Db,
+  input: CreateCardInput,
+  createdByRole?: 'member' | 'admin' | 'owner',
+): Promise<CardRow> {
+  await validateCardParent(db, input.parentId, input.visibility ?? 'public');
+  return insertCard(db, input, createdByRole);
+}
+
+async function insertCard(
   db: Db,
   input: CreateCardInput,
   createdByRole?: 'member' | 'admin' | 'owner',
@@ -174,26 +194,29 @@ export async function insertCardBefore(
   input: Omit<CreateCardInput, 'parentId' | 'position'>,
   createdByRole?: 'member' | 'admin' | 'owner',
 ): Promise<CardRow> {
-  const target = await getCard(db, beforeCardId);
-  if (!target) throw errors.notFound('找不到要插入位置的卡片');
+  return db.transaction(async (tx: Db) => {
+    const target = await getCard(tx, beforeCardId);
+    if (!target) throw errors.notFound('找不到要插入位置的卡片');
 
-  const parentId = target.parent_id;
-  const position = target.position ?? 0;
+    const parentId = target.parent_id;
+    await validateCardParent(tx, parentId, input.visibility ?? 'public');
+    const position = target.position ?? 0;
 
-  // 同层里 position >= 目标位置的卡片整体后移一位，腾出这个位置。
-  await db
-    .update(schema.downloadCards)
-    .set({ position: sql`${schema.downloadCards.position} + 1`, updated_at: new Date() })
-    .where(
-      and(
-        parentId === null
-          ? isNull(schema.downloadCards.parent_id)
-          : eq(schema.downloadCards.parent_id, parentId),
-        gte(schema.downloadCards.position, position),
-      ),
-    );
+    // 同层里 position >= 目标位置的卡片整体后移一位，腾出这个位置。
+    await tx
+      .update(schema.downloadCards)
+      .set({ position: sql`${schema.downloadCards.position} + 1`, updated_at: new Date() })
+      .where(
+        and(
+          parentId === null
+            ? isNull(schema.downloadCards.parent_id)
+            : eq(schema.downloadCards.parent_id, parentId),
+          gte(schema.downloadCards.position, position),
+        ),
+      );
 
-  return createCard(db, { ...input, parentId, position }, createdByRole);
+    return insertCard(tx, { ...input, parentId, position }, createdByRole);
+  });
 }
 
 export interface UpdateCardInput {

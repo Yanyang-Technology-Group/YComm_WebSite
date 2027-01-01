@@ -345,11 +345,12 @@ describe('dead-link reports', () => {
 describe('card portal nesting', () => {
   it('returns every level so child cards can be opened, and hides staff cards from guests', async () => {
     const root = await seedCard({ parentId: null, title: '工具', kind: 'container' });
-    const child = await seedCard({ parentId: root.id, title: '网络工具', kind: 'container' });
+    const child = await seedCard({ parentId: root.id, title: '网络工具', kind: 'container', visibility: 'login' });
     const grandChild = await seedCard({
       parentId: child.id,
       title: '代理工具',
       kind: 'resources',
+      visibility: 'invite',
     });
     const staffOnly = await seedCard({
       parentId: root.id,
@@ -358,20 +359,35 @@ describe('card portal nesting', () => {
       visibility: 'staff',
     });
 
-    // 访客：看得到公开卡片（含嵌套层级），看不到 staff 卡片。
+    // 访客：只能看到公开的根卡片。
     const guestCards = await listVisibleCards(handle.db, null);
     const guestIds = guestCards.map((card) => card.id);
     expect(guestIds).toContain(root.id);
-    expect(guestIds).toContain(child.id);
-    expect(guestIds).toContain(grandChild.id);
+    expect(guestIds).not.toContain(child.id);
+    expect(guestIds).not.toContain(grandChild.id);
     expect(guestIds).not.toContain(staffOnly.id);
 
     // 子卡片的 parentId 必须保留，前台才能组树（否则「进入子卡片」永远是空的）。
-    expect(guestCards.find((card) => card.id === grandChild.id)?.parent_id).toBe(child.id);
+    const adminCards = await listVisibleCards(handle.db, subject({ role: 'admin' }));
+    expect(adminCards.find((card) => card.id === grandChild.id)?.parent_id).toBe(child.id);
+    expect(adminCards.map((card) => card.id)).toContain(staffOnly.id);
+  });
 
-    // 管理员：staff 卡片可见。
-    const adminIds = (await listVisibleCards(handle.db, subject({ role: 'admin' }))).map((card) => card.id);
-    expect(adminIds).toContain(staffOnly.id);
+  it('requires a container and stricter visibility for newly created child cards', async () => {
+    const parent = await seedCard({ parentId: null, title: '父容器', kind: 'container', visibility: 'login' });
+    const child = { parentId: parent.id, title: '子卡片', kind: 'resources' as const };
+    await expect(seedCard(child)).rejects.toMatchObject({ httpStatus: 409 });
+    const equal = await seedCard({ ...child, title: '同级子卡片', visibility: 'login' });
+    expect(equal.parent_id).toBe(parent.id);
+    const created = await seedCard({ ...child, visibility: 'invite' });
+    expect(created.parent_id).toBe(parent.id);
+    await expect(seedCard({ ...child, parentId: created.id, visibility: 'staff' })).rejects.toMatchObject({
+      httpStatus: 409,
+      message: '只能在目录容器下新建卡片',
+    });
+    const staff = await seedCard({ parentId: null, title: '管理容器', kind: 'container', visibility: 'staff' });
+    const staffChild = await seedCard({ ...child, parentId: staff.id, visibility: 'staff' });
+    expect(staffChild.parent_id).toBe(staff.id);
   });
 
   it('invite visibility needs a bound 注册码 (staff exempt)', async () => {
@@ -476,12 +492,14 @@ describe('card portal nesting', () => {
     expect(rootIds[rootIds.length - 1]).toBe(first.id);
 
     // 子卡片层：插到子卡片前面，新卡归属同一父卡片。
-    const parent = await seedCard({ parentId: null, title: '父卡片', kind: 'container' });
-    const childOne = await seedCard({ parentId: parent.id, title: '子一', kind: 'container' });
-    const childTwo = await seedCard({ parentId: parent.id, title: '子二', kind: 'container' });
-    const insertedChild = await insertCardBefore(handle.db, childTwo.id, { title: '子插中间', kind: 'container' }, 'owner');
+    const parent = await seedCard({ parentId: null, title: '父卡片', kind: 'container', visibility: 'login' });
+    const childOne = await seedCard({ parentId: parent.id, title: '子一', kind: 'container', visibility: 'login' });
+    const childTwo = await seedCard({ parentId: parent.id, title: '子二', kind: 'container', visibility: 'login' });
+    await expect(insertCardBefore(handle.db, childTwo.id, { title: '不合法', kind: 'container' }, 'owner'))
+      .rejects.toMatchObject({ httpStatus: 409 });
+    const insertedChild = await insertCardBefore(handle.db, childTwo.id, { title: '子插中间', kind: 'container', visibility: 'login' }, 'owner');
     expect(insertedChild.parent_id).toBe(parent.id);
-    const childOrder = (await listVisibleCards(handle.db, null))
+    const childOrder = (await listVisibleCards(handle.db, subject()))
       .filter((card) => card.parent_id === parent.id)
       .map((card) => card.title);
     // 子层同样新→旧；新卡正好落在「子二」上面

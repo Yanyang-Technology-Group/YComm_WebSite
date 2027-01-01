@@ -1,5 +1,15 @@
 import { accessPolicySchema, type AccessPolicy } from './access-policy';
 
+/** Download card visibility ordered from least to most restrictive. */
+export const CARD_VISIBILITIES = ['public', 'login', 'invite', 'staff'] as const;
+export type CardVisibility = (typeof CARD_VISIBILITIES)[number];
+
+export function allowedChildCardVisibilities(parentVisibility: string | null): readonly CardVisibility[] {
+  if (parentVisibility === null) return CARD_VISIBILITIES;
+  const index = CARD_VISIBILITIES.findIndex((visibility) => visibility === parentVisibility);
+  return index < 0 ? [] : CARD_VISIBILITIES.slice(index);
+}
+
 export interface DownloadCategorySeed {
   slug: string;
   name: string;

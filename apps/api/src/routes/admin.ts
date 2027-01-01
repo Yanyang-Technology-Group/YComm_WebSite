@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { and, eq, inArray } from 'drizzle-orm';
 import { getDb, schema, type Db } from '@ycomm/db';
 import { errors } from '@ycomm/kernel';
-import { PERMISSION, parseAccessPolicy } from '@ycomm/config';
+import { CARD_VISIBILITIES, PERMISSION, parseAccessPolicy } from '@ycomm/config';
 import { assertPermission } from '@ycomm/access';
 import {
   adminCreateInviteCode,
@@ -109,7 +109,7 @@ const cardCreateSchema = z.object({
   oneTimeLinkEnabled: z.boolean().default(false),
   w: z.number().int().min(1).max(6).optional(),
   h: z.number().int().min(1).max(6).optional(),
-  visibility: z.enum(['public', 'login', 'invite', 'staff']).default('public'),
+  visibility: z.enum(CARD_VISIBILITIES).default('public'),
   position: z.number().int().optional(),
 });
 
@@ -124,7 +124,7 @@ const cardUpdateSchema = z.object({
   oneTimeLinkEnabled: z.boolean().optional(),
   w: z.number().int().min(1).max(6).optional(),
   h: z.number().int().min(1).max(6).optional(),
-  visibility: z.enum(['public', 'login', 'invite', 'staff']).optional(),
+  visibility: z.enum(CARD_VISIBILITIES).optional(),
   position: z.number().int().optional(),
 });
 
