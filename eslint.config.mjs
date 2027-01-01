@@ -43,6 +43,8 @@ export default defineConfig([
     'private/**',
     // 原样收录的第三方静态资源（cap.min.js 等），不参与代码规范检查。
     'apps/web/public/**',
+    // Upstream HeroUI skill scripts are vendored without local modifications.
+    '.agents/skills/heroui-react/scripts/**',
   ]),
 
   js.configs.recommended,

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Button } from '@heroui/react';
+import { buttonVariants } from '@heroui/react';
 import { serverApiGet } from '../../../../lib/server-api';
 import type { BoardItem, PostItem, TopicItem } from '../../../../lib/types';
 import { TopicDetailClient } from '../../../../components/TopicDetailClient';
@@ -34,11 +34,17 @@ export default async function TopicDetailPage(props: {
           该主题可能已被删除，或需要登录后查看。
         </p>
         <div className="flex gap-2">
-          <Link href="/forum">
-            <Button variant="secondary" size="sm">返回论坛</Button>
+          <Link
+            href="/forum"
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          >
+            返回论坛
           </Link>
-          <Link href="/login">
-            <Button variant="primary" size="sm">去登录</Button>
+          <Link
+            href="/login"
+            className={buttonVariants({ variant: 'primary', size: 'sm' })}
+          >
+            去登录
           </Link>
         </div>
       </div>

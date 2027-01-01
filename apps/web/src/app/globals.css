@@ -22,115 +22,141 @@
   .default,
   [data-theme="light"],
   [data-theme="default"] {
-    --background: var(--white);
-    --surface: var(--white);
+    color-scheme: light;
+    --background: oklch(100% 0 0);
+    --foreground: oklch(18% 0.006 285.82);
+    --surface: oklch(100% 0 0);
     --surface-secondary: oklch(0.962 0.002 286);
     --surface-tertiary: oklch(0.942 0.002 286);
+    --overlay: oklch(100% 0 0);
     --border: oklch(91% 0.004 286.32);
     --separator: oklch(93% 0.004 286.32);
+    --muted: oklch(52% 0.008 286);
+
+    --danger: oklch(0.577 0.215 27.325);
+    --danger-foreground: oklch(0.985 0 0);
+    --success: oklch(0.58 0.16 149);
+    --success-foreground: oklch(0.985 0 0);
+    --warning: oklch(0.68 0.165 65);
+    --warning-foreground: oklch(0.2 0.02 65);
   }
 
   .dark,
   [data-theme="dark"] {
+    color-scheme: dark;
     --background: oklch(13% 0.005 285.823);
+    --foreground: oklch(95% 0.003 285.82);
     --surface: oklch(15.5% 0.005 285.85);
     --surface-secondary: oklch(19.5% 0.005 285.89);
     --surface-tertiary: oklch(23% 0.006 285.89);
     --overlay: oklch(20% 0.006 285.89);
     --border: oklch(26% 0.006 286.033);
     --separator: oklch(22.5% 0.006 286.033);
+    --muted: oklch(68% 0.008 286);
+
+    --danger: oklch(0.65 0.21 25);
+    --danger-foreground: oklch(0.985 0 0);
+    --success: oklch(0.69 0.155 150);
+    --success-foreground: oklch(0.16 0.015 150);
+    --warning: oklch(0.76 0.155 72);
+    --warning-foreground: oklch(0.18 0.02 72);
   }
 
-  /* 七色主题映射到 HeroUI v3 OKLCH 语义令牌（与后端 themeColour / themeMode 对齐） */
+  /* 七色主题映射到 HeroUI v3 OKLCH accent 语义令牌（与后端 themeColour / themeMode 对齐） */
   :root[data-accent="azure"],
   .light[data-accent="azure"],
   [data-theme="light"][data-accent="azure"] {
     --accent: oklch(0.55 0.19 254);
-    --accent-foreground: var(--snow);
+    --accent-foreground: oklch(0.99 0 0);
   }
 
   .dark[data-accent="azure"],
   [data-theme="dark"][data-accent="azure"] {
     --accent: oklch(0.62 0.18 252);
-    --accent-foreground: var(--snow);
+    --accent-foreground: oklch(0.99 0 0);
   }
 
   :root[data-accent="red"],
   .light[data-accent="red"],
   [data-theme="light"][data-accent="red"] {
     --accent: oklch(0.55 0.21 25);
-    --accent-foreground: var(--snow);
+    --accent-foreground: oklch(0.99 0 0);
   }
 
   .dark[data-accent="red"],
   [data-theme="dark"][data-accent="red"] {
     --accent: oklch(0.66 0.19 25);
-    --accent-foreground: var(--snow);
+    --accent-foreground: oklch(0.99 0 0);
   }
 
   :root[data-accent="pink"],
   .light[data-accent="pink"],
   [data-theme="light"][data-accent="pink"] {
     --accent: oklch(0.57 0.185 356);
-    --accent-foreground: var(--snow);
+    --accent-foreground: oklch(0.99 0 0);
   }
 
   .dark[data-accent="pink"],
   [data-theme="dark"][data-accent="pink"] {
     --accent: oklch(0.68 0.165 356);
-    --accent-foreground: var(--snow);
+    --accent-foreground: oklch(0.99 0 0);
   }
 
   :root[data-accent="mint"],
   .light[data-accent="mint"],
   [data-theme="light"][data-accent="mint"] {
     --accent: oklch(0.53 0.125 174);
-    --accent-foreground: var(--snow);
+    --accent-foreground: oklch(0.99 0 0);
   }
 
   .dark[data-accent="mint"],
   [data-theme="dark"][data-accent="mint"] {
     --accent: oklch(0.73 0.125 172);
-    --accent-foreground: var(--eclipse);
+    --accent-foreground: oklch(0.16 0.015 172);
   }
 
   :root[data-accent="orange"],
   .light[data-accent="orange"],
   [data-theme="light"][data-accent="orange"] {
     --accent: oklch(0.59 0.17 44);
-    --accent-foreground: var(--snow);
+    --accent-foreground: oklch(0.99 0 0);
   }
 
   .dark[data-accent="orange"],
   [data-theme="dark"][data-accent="orange"] {
     --accent: oklch(0.75 0.155 56);
-    --accent-foreground: var(--eclipse);
+    --accent-foreground: oklch(0.16 0.02 56);
   }
 
   :root[data-accent="slate"],
   .light[data-accent="slate"],
   [data-theme="light"][data-accent="slate"] {
     --accent: oklch(0.46 0.035 258);
-    --accent-foreground: var(--snow);
+    --accent-foreground: oklch(0.99 0 0);
   }
 
   .dark[data-accent="slate"],
   [data-theme="dark"][data-accent="slate"] {
     --accent: oklch(0.7 0.03 256);
-    --accent-foreground: var(--eclipse);
+    --accent-foreground: oklch(0.16 0.01 256);
   }
 
   :root[data-accent="none"],
   .light[data-accent="none"],
   [data-theme="light"][data-accent="none"] {
     --accent: oklch(0.24 0.006 285);
-    --accent-foreground: var(--snow);
+    --accent-foreground: oklch(0.99 0 0);
   }
 
   .dark[data-accent="none"],
   [data-theme="dark"][data-accent="none"] {
     --accent: oklch(0.92 0.004 285);
-    --accent-foreground: var(--eclipse);
+    --accent-foreground: oklch(0.16 0.005 285);
+  }
+
+  :root {
+    --accent-soft: color-mix(in oklab, var(--accent) 12%, transparent);
+    --accent-soft-foreground: var(--accent);
   }
 
   html,
@@ -186,7 +212,7 @@
     border-end-end-radius: var(--radius-field);
   }
 
-  /* 统一单行表单控件与默认 md 按钮高度（移动端 40px，桌面端 >=768px 为 36px） */
+  /* 单行表单控件与 HeroUI 默认按钮高度对齐（移动端 40px，桌面端 36px） */
   .input {
     height: 2.5rem;
     padding-block: 0;

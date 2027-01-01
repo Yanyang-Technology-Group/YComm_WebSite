@@ -14,6 +14,7 @@ import {
   Pagination,
   Switch,
   TextField,
+  buttonVariants,
   toast,
 } from '@heroui/react';
 import {
@@ -250,8 +251,8 @@ export function ForumBoardClient({
               发布新主题
             </Button>
           ) : !auth ? (
-            <Link href="/login">
-              <Button variant="secondary">登录后发帖</Button>
+            <Link href="/login" className={buttonVariants({ variant: 'secondary' })}>
+              登录后发帖
             </Link>
           ) : null}
         </div>

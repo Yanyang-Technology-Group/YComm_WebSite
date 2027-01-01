@@ -54,7 +54,7 @@ function BadgeColorField({
         <ColorPicker.Trigger
           id={id}
           aria-label={`选择${label}（当前 ${hex}）`}
-          className="h-10 w-32 justify-start gap-2 rounded-field bg-[var(--fill)] px-3 text-sm text-field-foreground hover:bg-[var(--fill-hover)] md:h-9"
+          className="h-10 w-32 justify-start gap-2 rounded-lg border border-separator bg-surface-secondary px-3 text-sm text-foreground hover:bg-surface-tertiary md:h-9"
         >
           <ColorSwatch size="xs" shape="square" />
           <span className="font-mono text-xs uppercase tabular-nums">{hex}</span>
@@ -522,7 +522,7 @@ export function UsersBadgesPanel() {
             badges.map((badge) => (
               <div
                 key={badge.id}
-                className="inline-flex h-8 items-center gap-1 rounded-field bg-surface-secondary pl-1.5 pr-1"
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-surface-secondary pl-1.5 pr-1"
               >
                 <Chip
                   size="sm"

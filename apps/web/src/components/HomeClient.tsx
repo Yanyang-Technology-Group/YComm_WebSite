@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Alert, Button } from '@heroui/react';
+import { Alert, buttonVariants } from '@heroui/react';
 import { ArrowRight, Download, MessageSquare } from 'lucide-react';
 import { useApp } from './AppProviders';
 
@@ -70,22 +70,25 @@ export function HomeClient({
         </p>
 
         <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
-          <Link href="/forum">
-            <Button variant="primary" size="lg" className="px-6">
-              <MessageSquare className="size-4.5" />
-              进入论坛
-            </Button>
+          <Link
+            href="/forum"
+            className={buttonVariants({ variant: 'primary', size: 'lg', className: 'px-6' })}
+          >
+            <MessageSquare className="size-4.5" />
+            进入论坛
           </Link>
-          <Link href="/downloads">
-            <Button variant="secondary" size="lg" className="px-6">
-              <Download className="size-4.5" />
-              资源下载
-            </Button>
+          <Link
+            href="/downloads"
+            className={buttonVariants({ variant: 'secondary', size: 'lg', className: 'px-6' })}
+          >
+            <Download className="size-4.5" />
+            资源下载
           </Link>
-          <Link href={auth ? '/dashboard' : '/login'}>
-            <Button variant="outline" size="lg" className="px-6">
-              {auth ? '个人中心' : '登录'}
-            </Button>
+          <Link
+            href={auth ? '/dashboard' : '/login'}
+            className={buttonVariants({ variant: 'outline', size: 'lg', className: 'px-6' })}
+          >
+            {auth ? '个人中心' : '登录'}
           </Link>
         </div>
       </section>

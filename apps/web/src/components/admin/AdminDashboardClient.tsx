@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Button, Spinner } from '@heroui/react';
+import { buttonVariants, Spinner } from '@heroui/react';
 import {
   FileText,
   FolderKanban,
@@ -69,12 +69,18 @@ export function AdminDashboardClient() {
         <h1 className="text-xl font-semibold">需要管理员权限</h1>
         <p className="text-sm text-muted">仅管理员可访问。</p>
         <div className="flex gap-2">
-          <Link href="/">
-            <Button variant="secondary" size="sm">返回首页</Button>
+          <Link
+            href="/"
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          >
+            返回首页
           </Link>
           {!auth ? (
-            <Link href="/login">
-              <Button variant="primary" size="sm">去登录</Button>
+            <Link
+              href="/login"
+              className={buttonVariants({ variant: 'primary', size: 'sm' })}
+            >
+              去登录
             </Link>
           ) : null}
         </div>

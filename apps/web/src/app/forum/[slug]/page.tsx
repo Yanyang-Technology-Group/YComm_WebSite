@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Button } from '@heroui/react';
+import { buttonVariants } from '@heroui/react';
 import { DEFAULT_PAGE_SIZE } from '../../../lib/constants';
 import { serverApiGet } from '../../../lib/server-api';
 import type { BoardItem, TopicItem } from '../../../lib/types';
@@ -26,11 +26,17 @@ export default async function ForumBoardPage(props: {
           该版块可能需要登录、绑定注册码或更高权限后查看。
         </p>
         <div className="flex gap-2">
-          <Link href="/forum">
-            <Button variant="secondary" size="sm">返回论坛</Button>
+          <Link
+            href="/forum"
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          >
+            返回论坛
           </Link>
-          <Link href="/login">
-            <Button variant="primary" size="sm">去登录</Button>
+          <Link
+            href="/login"
+            className={buttonVariants({ variant: 'primary', size: 'sm' })}
+          >
+            去登录
           </Link>
         </div>
       </div>

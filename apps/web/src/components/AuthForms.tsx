@@ -12,6 +12,7 @@ import {
   Label,
   Separator,
   TextField,
+  buttonVariants,
   toast,
 } from '@heroui/react';
 import { Github } from 'lucide-react';
@@ -186,11 +187,12 @@ export function LoginForm({ oauthError }: { oauthError?: string }) {
             <span>或</span>
             <Separator className="flex-1" />
           </div>
-          <a href="/api/auth/github">
-            <Button variant="secondary" fullWidth>
-              <Github className="size-4" />
-              使用 GitHub 登录
-            </Button>
+          <a
+            href="/api/auth/github"
+            className={buttonVariants({ variant: 'secondary', className: 'w-full' })}
+          >
+            <Github className="size-4" />
+            使用 GitHub 登录
           </a>
         </>
       ) : null}

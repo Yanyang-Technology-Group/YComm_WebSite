@@ -520,7 +520,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Dropdown>
                 <Dropdown.Trigger
                   aria-label="当前用户菜单"
-                  className="flex cursor-pointer items-center gap-2 rounded-field p-0.5 transition-colors hover:bg-surface-secondary focus-visible:outline-2 focus-visible:outline-focus sm:pe-2"
+                  className="flex cursor-pointer items-center gap-2 rounded-lg p-0.5 transition-colors hover:bg-surface-secondary focus-visible:outline-2 focus-visible:outline-accent sm:pe-2"
                 >
                   <UserAvatar
                     name={auth.user.displayName}

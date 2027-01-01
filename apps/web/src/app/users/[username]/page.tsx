@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Button } from '@heroui/react';
+import { buttonVariants } from '@heroui/react';
 import { serverApiGet } from '../../../lib/server-api';
 import type { UserProfileView } from '../../../lib/types';
 import { UserProfileClient } from '../../../components/UserProfileClient';
@@ -19,8 +19,8 @@ export default async function UserProfilePage(props: {
       <div className="flex flex-col items-start gap-4 py-12">
         <h1 className="text-xl font-semibold">用户不存在</h1>
         <p className="text-sm text-muted">该用户可能已注销、被封禁或用户名有误。</p>
-        <Link href="/">
-          <Button variant="secondary" size="sm">返回首页</Button>
+        <Link href="/" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+          返回首页
         </Link>
       </div>
     );

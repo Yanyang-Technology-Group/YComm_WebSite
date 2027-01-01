@@ -15,6 +15,7 @@ import {
   Switch,
   TextArea,
   TextField,
+  buttonVariants,
   toast,
 } from '@heroui/react';
 import {
@@ -200,8 +201,11 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
       <div className="flex flex-col items-start gap-4 py-12">
         <h1 className="text-xl font-semibold">请先登录</h1>
         <p className="text-sm text-muted">登录后即可管理个人资料、隐私偏好、主题与登录设备。</p>
-        <Link href="/login">
-          <Button variant="primary" size="sm">前往登录</Button>
+        <Link
+          href="/login"
+          className={buttonVariants({ variant: 'primary', size: 'sm' })}
+        >
+          前往登录
         </Link>
       </div>
     );
@@ -920,8 +924,11 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
                   解除绑定
                 </Button>
               ) : (
-                <a href="/api/auth/github?bind=1">
-                  <Button size="sm" variant="primary">绑定 GitHub</Button>
+                <a
+                  href="/api/auth/github?bind=1"
+                  className={buttonVariants({ size: 'sm', variant: 'primary' })}
+                >
+                  绑定 GitHub
                 </a>
               )}
             </section>

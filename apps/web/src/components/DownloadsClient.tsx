@@ -18,6 +18,7 @@ import {
   Separator,
   TextArea,
   TextField,
+  buttonVariants,
   toast,
 } from '@heroui/react';
 import {
@@ -329,18 +330,22 @@ export function DownloadsClient({
 
           <div className="flex flex-wrap items-center gap-2.5">
             {currentCard.redirectProxy ? (
-              <a href={`/api/downloads/cards/${currentCard.id}/go`}>
-                <Button variant="primary">
-                  <Download className="size-4" />
-                  立即下载
-                </Button>
+              <a
+                href={`/api/downloads/cards/${currentCard.id}/go`}
+                className={buttonVariants({ variant: 'primary' })}
+              >
+                <Download className="size-4" />
+                立即下载
               </a>
             ) : currentCard.redirectUrl ? (
-              <a href={currentCard.redirectUrl} target="_blank" rel="noopener noreferrer">
-                <Button variant="primary">
-                  <ExternalLink className="size-4" />
-                  前往下载
-                </Button>
+              <a
+                href={currentCard.redirectUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonVariants({ variant: 'primary' })}
+              >
+                <ExternalLink className="size-4" />
+                前往下载
               </a>
             ) : null}
 
@@ -434,23 +439,28 @@ export function DownloadsClient({
                     </Button>
                   ) : null}
                   {card.kind === 'redirect' && card.redirectProxy ? (
-                    <a href={`/api/downloads/cards/${card.id}/go`}>
-                      <Button size="sm" variant="secondary">
-                        下载
-                      </Button>
+                    <a
+                      href={`/api/downloads/cards/${card.id}/go`}
+                      className={buttonVariants({ size: 'sm', variant: 'secondary' })}
+                    >
+                      下载
                     </a>
                   ) : card.kind === 'redirect' && card.redirectUrl ? (
-                    <a href={card.redirectUrl} target="_blank" rel="noopener noreferrer">
-                      <Button size="sm" variant="secondary">
-                        打开
-                      </Button>
+                    <a
+                      href={card.redirectUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={buttonVariants({ size: 'sm', variant: 'secondary' })}
+                    >
+                      打开
                     </a>
                   ) : (
-                    <Link href={`/downloads/card/${card.id}`}>
-                      <Button size="sm" variant="ghost">
-                        进入
-                        <ArrowRight className="size-3.5" />
-                      </Button>
+                    <Link
+                      href={`/downloads/card/${card.id}`}
+                      className={buttonVariants({ size: 'sm', variant: 'ghost' })}
+                    >
+                      进入
+                      <ArrowRight className="size-3.5" />
                     </Link>
                   )}
                 </div>
@@ -629,11 +639,12 @@ export function DownloadsClient({
                   <Separator />
 
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <a href={`/api/downloads/resources/${activeResource.id}/go`}>
-                      <Button variant="primary">
-                        <Download className="size-4" />
-                        开始下载
-                      </Button>
+                    <a
+                      href={`/api/downloads/resources/${activeResource.id}/go`}
+                      className={buttonVariants({ variant: 'primary' })}
+                    >
+                      <Download className="size-4" />
+                      开始下载
                     </a>
                     {activeResource.sourceType === 'external' ? (
                       <Button variant="secondary" onPress={() => void handleFetchExtractCode()}>

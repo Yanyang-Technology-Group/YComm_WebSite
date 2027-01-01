@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Button } from '@heroui/react';
+import { buttonVariants } from '@heroui/react';
 import { DEFAULT_PAGE_SIZE } from '../../../../lib/constants';
 import { serverApiGet } from '../../../../lib/server-api';
 import type {
@@ -27,8 +27,11 @@ export default async function DownloadCardPage(props: {
       <div className="flex flex-col items-start gap-4 py-12">
         <h1 className="text-xl font-semibold">下载目录不存在或无权访问</h1>
         <p className="text-sm text-muted">请确认链接是否正确，或先登录后再试。</p>
-        <Link href="/downloads">
-          <Button variant="secondary" size="sm">返回下载区</Button>
+        <Link
+          href="/downloads"
+          className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+        >
+          返回下载区
         </Link>
       </div>
     );

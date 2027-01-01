@@ -15,6 +15,7 @@ import {
   Table,
   TextArea,
   TextField,
+  buttonVariants,
   toast,
 } from '@heroui/react';
 import {
@@ -128,8 +129,8 @@ export function MailCenterClient() {
       <div className="flex flex-col items-start gap-4 py-12">
         <h1 className="text-xl font-semibold">需要管理员权限</h1>
         <p className="text-sm text-muted">只有管理员或站长可以访问邮件中心。</p>
-        <Link href="/">
-          <Button variant="secondary" size="sm">返回首页</Button>
+        <Link href="/" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+          返回首页
         </Link>
       </div>
     );
