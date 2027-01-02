@@ -9,8 +9,10 @@ import {
   Description,
   Input,
   Label,
+  Link,
   ListBox,
   Modal,
+  SearchField,
   Select,
   Separator,
   Spinner,
@@ -34,6 +36,7 @@ export function CardsResourcesPanel() {
   const isOwner = auth?.user.role === 'owner';
 
   const [cards, setCards] = useState<AdminCardItem[]>([]);
+  const [cardQuery, setCardQuery] = useState('');
   const [resources, setResources] = useState<AdminResourceItem[]>([]);
   const [resourceStatus, setResourceStatus] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -50,6 +53,10 @@ export function CardsResourcesPanel() {
   const [visibility, setVisibility] = useState<CardVisibility>('public');
   const [saving, setSaving] = useState(false);
 
+  const normalizedCardQuery = cardQuery.trim().toLowerCase();
+  const visibleCards = normalizedCardQuery
+    ? cards.filter((card) => card.title.toLowerCase().includes(normalizedCardQuery))
+    : cards;
   const selectedParent = cards.find((card) => card.id === parentId);
   const allowedVisibilities = allowedChildCardVisibilities(editing ? null : selectedParent?.visibility ?? null);
   const disabledVisibilities = CARD_VISIBILITIES.filter((option) => !allowedVisibilities.includes(option));
@@ -196,6 +203,20 @@ export function CardsResourcesPanel() {
           </Button>
         </div>
 
+        <SearchField
+          aria-label="搜索下载卡片"
+          className="w-full sm:max-w-xs"
+          variant="secondary"
+          value={cardQuery}
+          onChange={setCardQuery}
+        >
+          <SearchField.Group>
+            <SearchField.SearchIcon />
+            <SearchField.Input placeholder="按卡片标题搜索…" />
+            <SearchField.ClearButton aria-label="清除搜索" />
+          </SearchField.Group>
+        </SearchField>
+
         <Table variant="secondary">
           <Table.ScrollContainer>
             <Table.Content aria-label="下载目录条目">
@@ -208,8 +229,12 @@ export function CardsResourcesPanel() {
                 <Table.Column>创建时间</Table.Column>
                 <Table.Column className="text-right">操作</Table.Column>
               </Table.Header>
-              <Table.Body>
-                {cards.map((card) => (
+              <Table.Body renderEmptyState={() => (
+                <div className="px-4 py-6 text-center text-sm text-muted">
+                  {normalizedCardQuery ? '没有匹配的卡片' : '暂无下载卡片'}
+                </div>
+              )}>
+                {visibleCards.map((card) => (
                   <Table.Row key={card.id}>
                     <Table.Cell>
                       <div>
@@ -257,6 +282,7 @@ export function CardsResourcesPanel() {
                             </Button>
                           </>
                         ) : null}
+                        <CardDetailsLink cardId={card.id} label="详情" />
                         <Button size="sm" variant="secondary" onPress={() => openEdit(card)}>编辑</Button>
                         <Button isIconOnly size="sm" variant="ghost" className="text-danger" aria-label="删除" onPress={() => void handleDelete(card.id)}>
                           <Trash2 className="size-3.5" />
@@ -369,6 +395,11 @@ export function CardsResourcesPanel() {
                   </ListBox>
                 </ComboBox.Popover>
               </ComboBox>
+              {selectedParent ? (
+                <div>
+                  <CardDetailsLink cardId={selectedParent.id} label="查看父卡片详情" />
+                </div>
+              ) : null}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Select
                   fullWidth
@@ -454,6 +485,21 @@ export function CardsResourcesPanel() {
         </Modal.Container>
       </Modal.Backdrop>
     </div>
+  );
+}
+
+function CardDetailsLink({ cardId, label }: { cardId: string; label: string }) {
+  return (
+    <Link
+      className="whitespace-nowrap text-sm"
+      href={`/downloads/card/${cardId}`}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {label}
+      <span className="sr-only">（在新标签页打开）</span>
+      <Link.Icon />
+    </Link>
   );
 }
 
