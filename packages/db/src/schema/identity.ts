@@ -175,7 +175,7 @@ export const oauthAccounts = pgTable(
   'oauth_accounts',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    /** 'github' | 'google' — an adapter that can be extended without a migration. */
+    /** 'github' | 'google' | 'microsoft' — an adapter that can be extended without a migration. */
     provider: text('provider').notNull(),
     provider_account_id: text('provider_account_id').notNull(),
     user_id: uuid('user_id')

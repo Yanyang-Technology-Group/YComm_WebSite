@@ -63,7 +63,7 @@
 | `kind` | `container` \| `redirect` \| `resources` | 点击行为：进子层 / 直接跳外链 / 进资源列表。默认 `container` |
 | `visibility` | `public` \| `login` \| `invite` \| `staff` | 可见度：公开 / 需登录 / 需绑定注册码 / 仅管理员。默认 `public` |
 | `parentId` | uuid \| null | 放进哪张卡片里（无限套娃）；`null` = 根层 |
-| `insertBeforeId` | uuid | **仅创建时**：插到这张卡片前面（同层后续卡片自动后移），会忽略 `parentId`/`position` |
+| `insertBeforeId` | uuid | **仅站长创建时**：插到这张卡片前面（同层后续卡片自动后移），会忽略 `parentId`/`position` |
 | `position` | int | 同层排序位（越小越靠前）；不传则自动排在末尾 |
 | `w` / `h` | int，1–6 | 网格尺寸（宽 / 高，单位是网格格数） |
 | `redirectUrl` | string \| null | 仅 `kind=redirect` 用：点击跳转的地址 |
@@ -77,6 +77,8 @@
 ---
 
 ## 3. 接口一览
+
+管理员提交卡片修改后返回 `202`，修改进入 `pendingEdit`，原内容继续对外显示。只有站长可审核通过并应用修改；驳回不会覆盖原内容。前台下载区按卡片创建时间从新到旧展示，`position` 只用作时间相同时的排序依据。
 
 | 方法 | 路径 | 用途 |
 |---|---|---|

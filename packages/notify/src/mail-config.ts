@@ -10,7 +10,7 @@ export interface MailServiceConfig {
   provider: MailProvider; fromAddress: string; smtpHost: string; smtpPort: number;
   smtpSecurity: SmtpSecurity; smtpUser: string; secret?: string;
 }
-export interface MailConfigView extends Omit<MailServiceConfig, 'secret'> { hasSecret: boolean; configured: boolean }
+export interface MailConfigView extends Omit<MailServiceConfig, 'secret'> { hasSecret: boolean; configured: boolean; effectiveProvider: ResolvedMailConfig['provider'] }
 export type ResolvedMailConfig = Omit<MailServiceConfig, 'provider'> & { provider: 'smtp' | 'resend' | 'console' };
 
 function encryptionKey(): Buffer {
@@ -51,10 +51,11 @@ export async function getMailConfigView(db: Db): Promise<MailConfigView> {
   const row = await storedConfig(db);
   if (!row || row.provider === 'environment') {
     const env = environmentMailConfig();
-    return { provider: 'environment', fromAddress: env.fromAddress, smtpHost: env.smtpHost, smtpPort: env.smtpPort,
+    return { provider: 'environment', effectiveProvider: env.provider, fromAddress: env.fromAddress, smtpHost: env.smtpHost, smtpPort: env.smtpPort,
       smtpSecurity: env.smtpSecurity, smtpUser: env.smtpUser, hasSecret: Boolean(env.secret), configured: env.provider !== 'console' };
   }
-  return { provider: row.provider as MailProvider, fromAddress: row.from_address, smtpHost: row.smtp_host ?? '',
+  const provider = row.provider as 'smtp' | 'resend';
+  return { provider, effectiveProvider: provider, fromAddress: row.from_address, smtpHost: row.smtp_host ?? '',
     smtpPort: row.smtp_port ?? 587, smtpSecurity: (row.smtp_security ?? 'starttls') as SmtpSecurity,
     smtpUser: row.smtp_user ?? '', hasSecret: Boolean(row.encrypted_secret), configured: Boolean(row.encrypted_secret) };
 }

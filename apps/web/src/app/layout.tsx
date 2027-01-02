@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import './globals.css';
 import { getPublicSiteConfig, serverApiGet } from '../lib/server-api';
 import { THEME_INIT_SCRIPT } from '../lib/theme';
-import type { BoardItem, DownloadCategoryItem } from '../lib/types';
+import type { BoardItem, DownloadCategoryItem, PublicSiteConfig } from '../lib/types';
 import { AppProviders } from '../components/AppProviders';
 import { AppShell } from '../components/AppShell';
+import { CopyrightLine, FooterCopyright } from '../components/FooterCopyright';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,9 +23,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const config = getPublicSiteConfig();
-  const [boardsRes, categoriesRes] = await Promise.all([
+  const [boardsRes, categoriesRes, oauthRes] = await Promise.all([
     serverApiGet<{ boards: BoardItem[] }>('/api/forum/boards'),
     serverApiGet<{ categories: DownloadCategoryItem[] }>('/api/downloads/categories'),
+    serverApiGet<{ providers: PublicSiteConfig['oauthProviders'] }>('/api/auth/oauth/providers'),
   ]);
 
   return (
@@ -34,11 +36,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       </head>
       <body className="min-h-screen bg-background text-foreground antialiased">
         <AppProviders
-          config={config}
+          config={oauthRes ? { ...config, oauthProviders: oauthRes.providers } : config}
           initialBoards={boardsRes?.boards ?? []}
           initialCategories={categoriesRes?.categories ?? []}
         >
-          <AppShell>{children}</AppShell>
+          <AppShell copyright={<Suspense fallback={<CopyrightLine />}><FooterCopyright /></Suspense>}>
+            {children}
+          </AppShell>
         </AppProviders>
       </body>
     </html>

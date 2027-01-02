@@ -12,3 +12,4 @@ export * from './mail';
 export * from './badges';
 export * from './api-keys';
 export * from './system';
+export * from './oauth-configuration';

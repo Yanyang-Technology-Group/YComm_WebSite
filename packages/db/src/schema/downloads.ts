@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -197,6 +198,7 @@ export const downloadCards = pgTable(
      * - rejected 已拒绝
      */
     status: text('status').notNull().default('pending'),
+    pending_edit: jsonb('pending_edit').$type<{ patch: Record<string, unknown>; submittedBy: string; baseUpdatedAt: string | null }>(),
     created_at: createdAtColumn(),
     updated_at: updatedAtColumn(),
   },

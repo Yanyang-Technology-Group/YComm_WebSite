@@ -188,6 +188,7 @@ export interface DownloadCardItem {
   w: number;
   h: number;
   position: number;
+  createdAt: string;
   status?: string;
 }
 
@@ -414,6 +415,7 @@ export interface AdminCardItem {
   position: number;
   status: string;
   createdAt: string;
+  pendingEdit?: Record<string, unknown> | null;
 }
 
 export interface AdminResourceItem {
@@ -484,6 +486,7 @@ export type MailBackgroundType = 'community' | 'city';
 
 export interface MailConfigView {
   provider: MailProviderType;
+  effectiveProvider: 'smtp' | 'resend' | 'console';
   fromAddress: string;
   smtpHost: string;
   smtpPort: number;

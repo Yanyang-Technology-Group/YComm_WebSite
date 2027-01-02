@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { Toast } from '@heroui/react';
 import { apiFetch } from '../lib/api-client';
+import { reviewToastQueue } from '../lib/review-toast';
 import { connectRealtime } from '../lib/realtime';
 import {
   applyThemeToDocument,
@@ -142,10 +143,8 @@ export function AppProviders({
   }, [themeColour, themeMode]);
 
   useEffect(() => {
-    void (async () => {
-      await refreshAuth();
-      await refreshNav();
-    })();
+    // The server layout already loaded navigation for this session.
+    void refreshAuth();
     // Initial hydration only.
   }, []);
 
@@ -164,13 +163,20 @@ export function AppProviders({
       },
     });
     return disconnect;
-  }, [canUseRealtime, refreshUnreadCount]);
+  }, [auth?.user.id, canUseRealtime, refreshUnreadCount]);
 
   const setThemePreference = useCallback(
     async (colour: ThemeColour, mode: ThemeMode, persist = true) => {
       setThemeColour(colour);
       setThemeMode(mode);
-      applyThemeToDocument(colour, mode);
+      const root = document.documentElement;
+      if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        root.dataset.themeTransition = '';
+        const transition = document.startViewTransition(() => applyThemeToDocument(colour, mode));
+        void transition.finished.catch(() => {}).finally(() => { delete root.dataset.themeTransition; });
+      } else {
+        applyThemeToDocument(colour, mode);
+      }
       if (persist && auth) {
         try {
           await apiFetch('/api/auth/theme', { method: 'POST', body: { colour, mode } });
@@ -230,6 +236,7 @@ export function AppProviders({
     <AppContext.Provider value={value}>
       {children}
       <Toast.Provider placement="bottom end" />
+      <Toast.Provider placement="top" queue={reviewToastQueue} />
     </AppContext.Provider>
   );
 }

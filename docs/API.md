@@ -100,6 +100,7 @@ JSON 请求使用 `Content-Type: application/json`。文件和图片上传使用
 | `GET /api/auth/me/topics` | 登录 | 无 | `{ topics }`，当前用户创建的主题数组。 |
 | `GET /api/auth/me/posts` | 登录 | 无 | `{ posts }`，当前用户创建的帖子数组。 |
 | `GET /api/auth/me/resources` | 登录 | 无 | `{ resources }`，当前用户创建的资源数组。 |
+| `GET /api/auth/oauth/providers` | 公开 | 无 | `{ providers }`，仅返回已配置平台标识（`github`、`google`、`microsoft`），不返回客户端 ID 或密钥。 |
 | `GET /api/auth/github` | 公开 | Query：可选 `bind=1` 表示把 GitHub 绑定到当前会话账号 | 特例：HTTP 302 跳转 GitHub，并设置 30 分钟 `oauth_state` Cookie；不返回 JSON。未配置 GitHub 时返回 404 错误信封。 |
 | `GET /api/auth/github/callback` | 公开；绑定流程需登录 Cookie | Query：GitHub 回传 `code`, `state` 或 `error` | 特例：仅 302 浏览器重定向。登录成功到 `/`；绑定成功到 `/dashboard?bind=done`；失败到 `/login?oauth=...` 或 `/dashboard?bind=error`。会设置 Session Cookie。无 App Deep Link。 |
 | `POST /api/auth/forgot-password` | 公开；IP 限流 | JSON：`email`；可选 `captchaToken` | `null`；防枚举，不透露邮箱是否存在。 |
@@ -210,6 +211,8 @@ JSON 请求使用 `Content-Type: application/json`。文件和图片上传使用
 | `DELETE /api/admin/users/:userId/badges/:badgeId` | `ADMIN_DASHBOARD_ACCESS` | Path `userId`, `badgeId` | `{ badges }`（撤销后的完整列表）。 |
 | `GET /api/admin/settings` | `ADMIN_DASHBOARD_ACCESS` | 无 | `{ settings }`，运行时设置键值列表。 |
 | `PATCH /api/admin/settings` | `SITE_CONFIG_EDIT` | JSON：`key` 1–64，`value` 任意 JSON 值 | `null`；可写键及值合法性由领域层白名单校验。 |
+| `GET /api/admin/settings/oauth` | 仅 owner | 无 | `{ providers }`：每项包含 `provider`、`clientId`、`redirectUri`、`configured` 和 `source`（`site`、`environment`、`none`）。不返回密钥或密文。 |
+| `PUT /api/admin/settings/oauth/:provider` | 仅 owner | JSON：`clientId` 必填，`clientSecret` 可选；首次配置或更换客户端 ID 必须提交配套密钥。留空保留当前配置。 | 更新后返回与 GET 相同的脱敏列表。网站配置优先于环境变量。 |
 
 ### 审核、资源、审计与注册码
 
@@ -257,7 +260,7 @@ JSON 请求使用 `Content-Type: application/json`。文件和图片上传使用
 
 | 方法与路径 | 权限 | 请求与响应 |
 |---|---|---|
-| `GET /api/admin/mail/settings` | 仅 owner | `{ config }`：provider、fromAddress、smtpHost、smtpPort、smtpSecurity、smtpUser、hasSecret、configured；从不返回密码、API Key 或密文。 |
+| `GET /api/admin/mail/settings` | 仅 owner | `{ config }`：provider、effectiveProvider（`smtp`、`resend` 或 `console`）、fromAddress、smtpHost、smtpPort、smtpSecurity、smtpUser、hasSecret、configured；从不返回密码、API Key 或密文。 |
 | `PUT /api/admin/mail/settings` | 仅 owner | `provider: environment\|smtp\|resend`、`fromAddress`，SMTP 的 host/port/security/user，`secret` 为密码/授权码或 Resend API Key。security 为 tls/starttls/plain。secret 留空保留同一 provider 的旧凭据；切换必须重填。environment 恢复环境配置。返回 `{ config }`。 |
 | `GET /api/admin/mail/templates` | admin / owner | `{ backgrounds, templates: [{ id, name, subject, subtitle, background, bodyHtml }] }`。 |
 | `POST /api/admin/mail/templates` | 仅 owner | `name` 1–80 字、`subject` 1–200 字且不得换行、`subtitle` ≤200 字、`background` 为 community/city、`bodyHtml` ≤100000 字；最多30个邮件模板。返回201 `{ template: { id } }`。 |

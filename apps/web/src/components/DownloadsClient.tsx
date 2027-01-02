@@ -121,7 +121,7 @@ export function DownloadsClient({
     const parentMatch = activeCardId ?? null;
     return cards
       .filter((c) => (c.parentId ?? null) === parentMatch)
-      .sort((a, b) => a.position - b.position);
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.position - b.position);
   }, [cards, activeCardId]);
 
   const loadResources = async (categorySlug: string, nextOffset: number) => {

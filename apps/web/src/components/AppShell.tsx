@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -34,11 +34,13 @@ import {
   Settings,
   ShieldCheck,
   User as UserIcon,
+  UsersRound,
 } from 'lucide-react';
 import { apiFetch, getErrorMessage } from '../lib/api-client';
 import { THEME_COLOURS, THEME_MODES } from '../lib/constants';
 import { formatRelativeTime, isStaff } from '../lib/format';
 import type { NotificationGroupItem, SearchResults } from '../lib/types';
+import { AccountSwitcher } from './AccountSwitcher';
 import { useApp } from './AppProviders';
 import { GiteaIcon, GiteeIcon, GitHubIcon } from './BrandIcons';
 import { UserAvatar, UserBadgeChips } from './UserIdentity';
@@ -55,7 +57,7 @@ const AUTH_ROUTES = new Set([
   '/delete-account',
 ]);
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, copyright }: { children: ReactNode; copyright?: ReactNode }) {
   const pathname = usePathname() ?? '/';
   const router = useRouter();
   const {
@@ -73,6 +75,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     setUnreadCount,
   } = useApp();
 
+  const accountAnchor = useRef<HTMLButtonElement>(null);
+  const [accountSwitcherOpen, setAccountSwitcherOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -519,6 +523,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ) : auth ? (
               <Dropdown>
                 <Dropdown.Trigger
+                  ref={accountAnchor}
                   aria-label="当前用户菜单"
                   className="flex cursor-pointer items-center gap-2 rounded-lg p-0.5 transition-colors hover:bg-surface-secondary focus-visible:outline-2 focus-visible:outline-accent sm:pe-2"
                 >
@@ -540,6 +545,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       } else if (key === 'dashboard') router.push('/dashboard');
                       else if (key === 'admin') router.push('/admin');
                       else if (key === 'mail') router.push('/admin/mail');
+                      else if (key === 'switch-account') setAccountSwitcherOpen(true);
                       else if (key === 'logout') void handleLogout();
                     }}
                   >
@@ -574,6 +580,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </>
                     ) : null}
                     <Separator />
+                    <Dropdown.Item id="switch-account" textValue="切换账号">
+                      <UsersRound className="size-4 shrink-0 text-muted" />
+                      <Label>切换账号</Label>
+                    </Dropdown.Item>
                     <Dropdown.Item id="logout" textValue="退出登录" variant="danger">
                       <LogOut className="size-4 shrink-0" />
                       <Label>退出登录</Label>
@@ -583,6 +593,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Dropdown>
             ) : (
               <div className="flex items-center gap-1">
+                <Button ref={accountAnchor} size="sm" variant="ghost" aria-label="切换账号" isIconOnly onPress={() => setAccountSwitcherOpen(true)}>
+                  <UsersRound className="size-4" />
+                </Button>
                 <Button size="sm" variant="ghost" onPress={() => router.push('/login')}>
                   登录
                 </Button>
@@ -669,25 +682,27 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       ) : null}
 
+      <AccountSwitcher anchor={accountAnchor} open={accountSwitcherOpen} setOpen={setAccountSwitcherOpen} signedIn={Boolean(auth)} />
+
       {/* 主体布局 */}
       {isAuthPage ? (
-        <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10 sm:py-16">
+        <main key={pathname} className="page-enter mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10 sm:py-16">
           {children}
         </main>
       ) : isHomePage ? (
-        <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 sm:px-6 lg:px-8">
+        <main key={pathname} className="page-enter mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 sm:px-6 lg:px-8">
           {children}
         </main>
       ) : isDrawerPage ? (
-        <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-6 sm:px-6 lg:py-8">
+        <main key={pathname} className="page-enter mx-auto w-full max-w-7xl flex-1 px-3 py-6 sm:px-6 lg:py-8">
           {children}
         </main>
       ) : isLegalPage ? (
-        <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
+        <main key={pathname} className="page-enter mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
           {children}
         </main>
       ) : (
-        <main className="mx-auto w-full max-w-5xl flex-1 px-3 py-6 sm:px-6 lg:py-8">
+        <main key={pathname} className="page-enter mx-auto w-full max-w-5xl flex-1 px-3 py-6 sm:px-6 lg:py-8">
           {children}
         </main>
       )}
@@ -698,6 +713,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-medium text-foreground">{siteConfig.name}</span>
+              {copyright}
               <span>协议版本 {siteConfig.legalVersion}</span>
               <span>版本 {siteConfig.appVersion}</span>
               {siteConfig.icp ? <span>{siteConfig.icp}</span> : null}

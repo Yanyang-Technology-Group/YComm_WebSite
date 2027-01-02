@@ -372,3 +372,27 @@
   border: 1px solid var(--separator);
   margin: 0.75rem 0;
 }
+
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter {
+    animation: ycomm-page-enter 260ms cubic-bezier(.2, .85, .35, 1);
+  }
+  :root[data-theme-transition]::view-transition-old(root) {
+    animation-duration: 200ms;
+  }
+  :root[data-theme-transition]::view-transition-new(root) {
+    animation: ycomm-theme-enter 240ms cubic-bezier(.2, .85, .35, 1) both;
+  }
+}
+
+@keyframes ycomm-page-enter {
+  0% { opacity: .45; translate: 0 7px; }
+  72% { opacity: 1; translate: 0 -1px; }
+  100% { opacity: 1; translate: 0 0; }
+}
+
+@keyframes ycomm-theme-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

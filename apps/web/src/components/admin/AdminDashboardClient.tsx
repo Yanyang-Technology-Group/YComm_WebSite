@@ -24,6 +24,7 @@ import { CardsResourcesPanel } from './CardsResourcesPanel';
 import { InvitesPanel } from './InvitesPanel';
 import { ModerationPanel } from './ModerationPanel';
 import { SettingsPanel } from './SettingsPanel';
+import { SiteIntegrationsPanel } from './SiteIntegrationsPanel';
 import { UsersBadgesPanel } from './UsersBadgesPanel';
 
 const VALID_SECTIONS = new Set([
@@ -97,7 +98,7 @@ export function AdminDashboardClient() {
     { id: 'boards', label: '论坛版块', icon: <LayoutGrid className="size-4" /> },
     { id: 'cards', label: '下载与资源', icon: <FolderKanban className="size-4" /> },
     { id: 'invites', label: '注册码', icon: <Ticket className="size-4" /> },
-    { id: 'settings', label: '站点设置', icon: <Settings className="size-4" /> },
+    { id: 'settings', label: '网站配置', icon: <Settings className="size-4" /> },
     {
       id: 'api-keys',
       label: 'API 密钥',
@@ -125,7 +126,12 @@ export function AdminDashboardClient() {
       {activeSection === 'boards' ? <BoardsPanel /> : null}
       {activeSection === 'cards' ? <CardsResourcesPanel /> : null}
       {activeSection === 'invites' ? <InvitesPanel /> : null}
-      {activeSection === 'settings' ? <SettingsPanel /> : null}
+      {activeSection === 'settings' ? (
+        <div className="flex flex-col gap-6">
+          <SettingsPanel />
+          {isOwner ? <SiteIntegrationsPanel key={auth.user.id} /> : null}
+        </div>
+      ) : null}
       {activeSection === 'api-keys' && isOwner ? <ApiKeysPanel /> : null}
       {activeSection === 'audit' ? <AuditLogsPanel /> : null}
     </SectionDrawerLayout>

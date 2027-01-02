@@ -140,3 +140,5 @@ export {
   type CreatedApiKey,
 } from './api-keys';
 export type { PublicUser, SessionWithUser, UserRecord } from './types';
+
+export { oauthConfigProviders, listOAuthConfigurationViews, listConfiguredOAuthProviders, resolveOAuthConfiguration, saveOAuthConfiguration } from './oauth-configuration';

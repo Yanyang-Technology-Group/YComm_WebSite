@@ -91,6 +91,8 @@ export const envSchema = z
     OAUTH_GITHUB_CLIENT_SECRET: optionalText,
     OAUTH_GOOGLE_CLIENT_ID: optionalText,
     OAUTH_GOOGLE_CLIENT_SECRET: optionalText,
+    OAUTH_MICROSOFT_CLIENT_ID: optionalText,
+    OAUTH_MICROSOFT_CLIENT_SECRET: optionalText,
 
     // ---- 注册人机验证（CAP Worker：cap-widget + /api/validate，可选） ----
     CAPTCHA_ENDPOINT: optionalText,
@@ -143,7 +145,7 @@ export const envSchema = z
     }
 
     // OAuth providers need both halves of the credential pair.
-    for (const provider of ['GITHUB', 'GOOGLE'] as const) {
+    for (const provider of ['GITHUB', 'GOOGLE', 'MICROSOFT'] as const) {
       const id = value[`OAUTH_${provider}_CLIENT_ID`];
       const secret = value[`OAUTH_${provider}_CLIENT_SECRET`];
       if ((id === undefined) !== (secret === undefined)) {
@@ -219,10 +221,11 @@ export function siteUrl(env: Env = getEnv()): string {
 }
 
 /** Which OAuth providers are configured. Unconfigured providers must stay hidden in the UI. */
-export function enabledOAuthProviders(env: Env = getEnv()): readonly ('github' | 'google')[] {
-  const providers: ('github' | 'google')[] = [];
+export function enabledOAuthProviders(env: Env = getEnv()): readonly ('github' | 'google' | 'microsoft')[] {
+  const providers: ('github' | 'google' | 'microsoft')[] = [];
   if (env.OAUTH_GITHUB_CLIENT_ID !== undefined) providers.push('github');
   if (env.OAUTH_GOOGLE_CLIENT_ID !== undefined) providers.push('google');
+  if (env.OAUTH_MICROSOFT_CLIENT_ID !== undefined) providers.push('microsoft');
   return providers;
 }
 

@@ -63,17 +63,37 @@ it('returns the stored card creation time in the admin list', async () => {
 });
 
 describe('one-time download links', () => {
-  it('defaults the button off and lets staff configure it through the admin API', async () => {
+  it('defaults the button off, stages admin edits, and only publishes them after owner approval', async () => {
     const created = await request('/api/admin/cards', 'owner', 'POST', { title: 'Default off', kind: 'redirect', redirectUrl: sourceUrl });
     expect(created.status).toBe(201);
     const { data } = await created.json();
     expect(data.card.oneTimeLinkEnabled).toBe(false);
-    for (const role of ['admin', 'owner']) {
-      const updated = await request(`/api/admin/cards/${data.card.id}`, role, 'PATCH', { oneTimeLinkEnabled: true });
-      expect(updated.status).toBe(200);
-      expect((await updated.json()).data.card.oneTimeLinkEnabled).toBe(true);
-    }
-    expect((await request(`/api/admin/cards/${card.id}`, 'member', 'PATCH', { oneTimeLinkEnabled: true })).status).toBe(403);
+    const url = `/api/admin/cards/${data.card.id}`;
+    const updated = await request(url, 'admin', 'PATCH', { oneTimeLinkEnabled: true });
+    expect(updated.status).toBe(202);
+    expect((await updated.json()).data.card).toMatchObject({ oneTimeLinkEnabled: false, pendingEdit: { oneTimeLinkEnabled: true } });
+    expect((await request(url, 'admin', 'PATCH', { title: 'duplicate' })).status).toBe(409);
+    expect((await request(`${url}/review`, 'admin', 'POST', { decision: 'approve' })).status).toBe(403);
+    const approved = await request(`${url}/review`, 'owner', 'POST', { decision: 'approve' });
+    expect(approved.status).toBe(200);
+    expect((await approved.json()).data.card).toMatchObject({ oneTimeLinkEnabled: true, pendingEdit: null });
+    const direct = await request(url, 'owner', 'PATCH', { oneTimeLinkEnabled: false });
+    expect(direct.status).toBe(200);
+    expect((await direct.json()).data.card).toMatchObject({ oneTimeLinkEnabled: false, pendingEdit: null });
+    expect((await request(url, 'member', 'PATCH', { oneTimeLinkEnabled: true })).status).toBe(403);
+  });
+
+  it('keeps approved content when rejecting an edit and does not publish a new admin card before review', async () => {
+    const url = `/api/admin/cards/${card.id}`;
+    expect((await request(url, 'admin', 'PATCH', { title: 'Not yet public' })).status).toBe(202);
+    const published = await request('/api/downloads/cards', 'member');
+    expect((await published.json()).data.cards).toContainEqual(expect.objectContaining({ id: card.id, title: 'Archive' }));
+    const rejected = await request(`${url}/review`, 'owner', 'POST', { decision: 'reject' });
+    expect((await rejected.json()).data.card).toMatchObject({ status: 'approved', title: 'Archive', pendingEdit: null });
+    const created = await request('/api/admin/cards', 'admin', 'POST', { title: 'New pending card' });
+    expect((await created.json()).data.card.status).toBe('pending');
+    const visible = await request('/api/downloads/cards', 'member');
+    expect((await visible.json()).data.cards).not.toContainEqual(expect.objectContaining({ title: 'New pending card' }));
   });
 
   it('copies a one-hour URL, accepts cookie-free HEAD probes, and allows exactly one GET', async () => {

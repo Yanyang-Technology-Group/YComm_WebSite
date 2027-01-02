@@ -121,6 +121,20 @@ describe('绑定 GitHub：归属与让位', () => {
     expect(await holdersOf('github', 'acc-self')).toEqual([userId]);
   });
 
+  it('already linked accounts do not fetch the provider email', async () => {
+    const userId = await seedUser('gh-linked');
+    await seedLink('github', 'acc-linked', userId);
+
+    await expect(findOrCreateOAuthUser(handle.db, {
+      provider: 'github',
+      providerAccountId: 'acc-linked',
+      username: 'gh-linked',
+      email: async () => { throw new Error('GitHub email API unavailable'); },
+      displayName: null,
+      avatarUrl: null,
+    })).resolves.toMatchObject({ id: userId });
+  });
+
   it('注销后同一个 GitHub 不会绕过邮箱注册和年龄同意流程', async () => {
     const oldUserId = await seedUser('gh-reborn', { state: 'deleted', deletedAt: new Date() });
     await seedLink('github', 'acc-reborn', oldUserId);

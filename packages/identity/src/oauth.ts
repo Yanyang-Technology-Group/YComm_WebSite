@@ -5,10 +5,11 @@ import { releaseDeletedIdentity, releaseIdentityIfDeletionDone } from './account
 import type { UserRecord } from './types';
 
 export interface OAuthProfile {
-  provider: 'github' | 'google';
+  provider: 'github' | 'google' | 'microsoft';
   providerAccountId: string;
   username: string;
-  email: string | null;
+  /** Resolve the verified provider email only if the account is not already linked. */
+  email: string | null | (() => Promise<string | null>);
   displayName: string | null;
   avatarUrl: string | null;
 }
@@ -42,8 +43,9 @@ export async function findOrCreateOAuthUser(db: Db, profile: OAuthProfile): Prom
   }
 
   let user: UserRecord | null = null;
-  if (profile.email) {
-    const email = profile.email.toLowerCase();
+  const providerEmail = typeof profile.email === 'function' ? await profile.email() : profile.email;
+  if (providerEmail) {
+    const email = providerEmail.toLowerCase();
     const [byEmail] = await db
       .select()
       .from(schema.users)
@@ -71,7 +73,10 @@ export async function findOrCreateOAuthUser(db: Db, profile: OAuthProfile): Prom
   if (!user) {
     // New accounts must go through the explicit registration form, which
     // records terms acceptance and collects birth/guardian consent details.
-    throw errors.validation({ issues: [{ path: 'oauth', message: '请先通过邮箱完成注册，再绑定 GitHub 登录' }] });
+    throw errors.validation({
+      reason: 'oauth_registration_required',
+      issues: [{ path: 'oauth', message: '请先通过邮箱完成注册，再绑定第三方登录' }],
+    });
   }
 
   await db
@@ -121,18 +126,29 @@ export async function linkOAuthAccount(
     if (!released) {
       throw errors.conflict(
         holder?.state === 'deleting'
-          ? '这个 GitHub 账号绑定在一个正在注销冷静期的账号上：冷静期结束，或原账号重新登录取消注销后，才能绑到别的账号'
-          : '这个 GitHub 账号已经绑定到其他用户了',
+          ? '这个第三方账号绑定在一个正在注销冷静期的账号上：冷静期结束，或原账号重新登录取消注销后，才能绑到别的账号'
+          : '这个第三方账号已经绑定到其他用户了',
         { field: 'providerAccountId' },
       );
     }
     await db.delete(schema.oauthAccounts).where(eq(schema.oauthAccounts.id, link.id));
   }
 
-  await db
+  const [inserted] = await db
     .insert(schema.oauthAccounts)
     .values({ provider, provider_account_id: providerAccountId, user_id: userId })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: schema.oauthAccounts.id });
+  if (inserted) return;
+
+  // Ignore only an identical link, not a different account on the same provider.
+  const [existing] = await db.select({ providerAccountId: schema.oauthAccounts.provider_account_id })
+    .from(schema.oauthAccounts)
+    .where(and(eq(schema.oauthAccounts.provider, provider), eq(schema.oauthAccounts.user_id, userId)))
+    .limit(1);
+  if (existing?.providerAccountId !== providerAccountId) {
+    throw errors.conflict('该登录来源已有其他绑定，请先解绑后重试', { reason: 'oauth_link_conflict' });
+  }
 }
 
 /** 某用户绑定过的第三方登录来源（provider 名列表）。 */

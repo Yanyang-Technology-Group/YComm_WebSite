@@ -1,4 +1,5 @@
 import { cookies, headers } from 'next/headers';
+import { cache } from 'react';
 import { app } from '@ycomm/api';
 import { CONTACT, getSiteBranding, LEGAL_DOCS, LEGAL_VERSION, SITE_NOTICE } from '@ycomm/config';
 import { captchaConfig, enabledOAuthProviders } from '@ycomm/kernel';
@@ -38,7 +39,8 @@ export function getPublicSiteConfig(): PublicSiteConfig {
   };
 }
 
-export async function serverApiGet<T>(path: string): Promise<T | null> {
+// Deduplicate identical reads from the page and its layout without sharing data across users.
+const requestApiGet = cache(async (path: string): Promise<unknown> => {
   try {
     const cookieStore = await cookies();
     const headerStore = await headers();
@@ -58,10 +60,14 @@ export async function serverApiGet<T>(path: string): Promise<T | null> {
 
     const response = await app.fetch(new Request(`http://internal${path}`, { headers: reqHeaders }));
     if (!response.ok) return null;
-    const json = (await response.json()) as { ok: boolean; data?: T };
+    const json = (await response.json()) as { ok: boolean; data?: unknown };
     if (!json.ok) return null;
-    return (json.data ?? null) as T | null;
+    return json.data ?? null;
   } catch {
     return null;
   }
+});
+
+export async function serverApiGet<T>(path: string): Promise<T | null> {
+  return (await requestApiGet(path)) as T | null;
 }

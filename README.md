@@ -55,6 +55,26 @@ npm run dev                 # http://localhost:3000
 首次进入站点：注册 → 邮箱验证（未配置邮件服务时控制台打印验证链接）→ 登录。
 完整校验：`npm run verify`（lint + typecheck + test + license 检查）。
 
+### 配置第三方登录和发件服务
+
+用站长账号打开「管理后台 → 网站配置」。在「第三方登录」中为每个平台填写 Client ID 和 Client Secret；新建或更换客户端 ID 时需要填写配套密钥，仅更新密钥时保留原客户端 ID 即可。保存后无需重启，已绑定的账号不受同一应用密钥轮换影响。正在授权的用户如遇失败，重新发起登录即可。
+
+先在第三方平台创建 **Web** 应用，将管理后台显示的回调地址登记到平台；生产环境须正确设置 `SITE_URL`，路径和 HTTPS 协议必须完全一致。
+
+| 平台 | 回调地址示例 | 兼容的环境变量 |
+| --- | --- | --- |
+| [GitHub Developer Settings](https://github.com/settings/developers) | `https://community.yanyn.cn/api/auth/github/callback` | `OAUTH_GITHUB_CLIENT_ID`、`OAUTH_GITHUB_CLIENT_SECRET` |
+| [Google Cloud](https://console.cloud.google.com/apis/credentials) | `https://community.yanyn.cn/api/auth/google/callback` | `OAUTH_GOOGLE_CLIENT_ID`、`OAUTH_GOOGLE_CLIENT_SECRET` |
+| [Microsoft Entra](https://entra.microsoft.com/) | `https://community.yanyn.cn/api/auth/microsoft/callback` | `OAUTH_MICROSOFT_CLIENT_ID`、`OAUTH_MICROSOFT_CLIENT_SECRET` |
+
+Google 需设置 OAuth 同意屏幕；测试状态下只有测试名单内的账号可授权。Microsoft 请选择「任何组织目录中的帐户和个人 Microsoft 帐户」，在 Web 平台注册回调、允许 Microsoft Graph 委托权限 `User.Read`，并填写客户端密钥的**值**（不是密钥 ID）。组织租户可能要求管理员同意。Google / Microsoft 用户须先用邮箱注册并登录，在个人中心「账号安全」手动绑定；不会按第三方邮箱自动合并账号。
+
+网站保存的 OAuth 配置优先，未在网站配置的提供方继续使用原 `.env`。密钥加密保存且不会回显；部署时请保管同一份至少 32 位的 `SESSION_SECRET`。如果更换 `SESSION_SECRET`，需重新保存网站配置中的 OAuth 密钥和邮件凭据。不要将密钥提交到 Git。
+
+「网站配置 → Resend 邮件服务」填写已验证域名的发件地址和 Resend API Key，保存即将发件模式切换为 Resend。「邮件中心 → 发件配置」仍可使用，与网站配置共用同一份配置，也可切换回 SMTP 或环境变量模式。
+
+页脚版权结束年份从微软时间服务器 `time.windows.com` 同步（出站 UDP 123，按香港时区计算年份）。等待同步或同步失败时显示 `© 晏阳技术组 版权所有`，不显示年份，也不会用机器本地年份代替。
+
 ## 角色与权限
 
 四种角色，权限矩阵统一由 `config/roles.ts` 定义：

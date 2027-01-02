@@ -17,6 +17,9 @@ import {
   listApiKeys,
   listBadges,
   listInviteCodes,
+  listOAuthConfigurationViews,
+  oauthConfigProviders,
+  saveOAuthConfiguration,
   listRuntimeSettings,
   listUserBadges,
   listUsers,
@@ -36,7 +39,7 @@ import {
 import { listAuditLogs, logAudit } from '@ycomm/audit';
 import { decide, listQueued } from '@ycomm/moderation';
 import { createNotification } from '@ycomm/notify';
-import { createCard, deleteCard, insertCardBefore, listAllCards, listAllResources, moveCard, reviewCard, updateCard } from '@ycomm/downloads';
+import { createCard, deleteCard, insertCardBefore, listAllCards, listAllResources, moveCard, reviewCard, updateCard, type CardRow } from '@ycomm/downloads';
 import {
   archiveBoard,
   createBoard,
@@ -476,6 +479,29 @@ export function adminRoutes(): Hono<{ Variables: AppVariables }> {
     return c.json({ ok: true, data: { badges } });
   });
 
+  const oauthProvider = z.enum(oauthConfigProviders);
+  const oauthCredentials = z.object({
+    clientId: z.string().trim().min(1).max(512),
+    clientSecret: z.string().trim().max(4096).optional(),
+  });
+  router.get('/settings/oauth', requirePermission(PERMISSION.SITE_CONFIG_EDIT), async (c) => {
+    if (c.get('auth')?.subject.role !== 'owner') throw errors.forbidden();
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, data: { providers: await listOAuthConfigurationViews((await getDb()).db) } });
+  });
+  router.put('/settings/oauth/:provider', requirePermission(PERMISSION.SITE_CONFIG_EDIT), async (c) => {
+    const auth = c.get('auth');
+    if (auth?.subject.role !== 'owner') throw errors.forbidden();
+    const provider = oauthProvider.safeParse(c.req.param('provider'));
+    if (!provider.success) throw errors.notFound();
+    const input = await parseBody(c, oauthCredentials);
+    const { db } = await getDb();
+    await saveOAuthConfiguration(db, auth.userId, provider.data, input);
+    await auditAdmin(db, c, { action: 'admin.oauth.settings.updated', targetType: 'oauth_configuration', meta: { provider: provider.data } });
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, data: { providers: await listOAuthConfigurationViews(db) } });
+  });
+
   router.get('/settings', requirePermission(PERMISSION.ADMIN_DASHBOARD_ACCESS), async (c) => {
     const handle = await getDb();
     const settings = await listRuntimeSettings(handle.db);
@@ -700,6 +726,7 @@ export function adminRoutes(): Hono<{ Variables: AppVariables }> {
     const handle = await getDb();
     const auth = c.get('auth');
     if (!auth) throw errors.unauthenticated();
+    if (body.insertBeforeId && auth.subject.role !== 'owner') throw errors.forbidden('只有站长可以指定插入位置');
     const card = body.insertBeforeId
       ? await insertCardBefore(
           handle.db,
@@ -756,20 +783,24 @@ export function adminRoutes(): Hono<{ Variables: AppVariables }> {
   router.patch('/cards/:cardId', requirePermission(PERMISSION.ADMIN_DASHBOARD_ACCESS), async (c) => {
     const body = await parseBody(c, cardUpdateSchema);
     const handle = await getDb();
-    const card = await updateCard(handle.db, c.req.param('cardId'), {
-      parentId: body.parentId,
-      title: body.title,
-      subtitle: body.subtitle,
-      subtitleUrl: body.subtitleUrl,
-      kind: body.kind,
-      redirectUrl: body.redirectUrl,
-      redirectProxy: body.redirectProxy,
-      oneTimeLinkEnabled: body.oneTimeLinkEnabled,
-      w: body.w,
-      h: body.h,
-      visibility: body.visibility,
-      position: body.position,
-    });
+    const auth = c.get('auth');
+    if (!auth) throw errors.unauthenticated();
+    const cardId = c.req.param('cardId');
+    if (auth.subject.role !== 'owner') {
+      const card = await handle.db.transaction(async (tx) => {
+        const [current] = await tx.select().from(schema.downloadCards).where(eq(schema.downloadCards.id, cardId)).for('update');
+        if (!current) throw errors.notFound('卡片不存在');
+        if (current.pending_edit) throw errors.conflict('这张卡片已有待审核修改');
+        const [submitted] = await tx.update(schema.downloadCards).set({
+          pending_edit: { patch: body, submittedBy: auth.userId, baseUpdatedAt: current.updated_at?.toISOString() ?? null },
+        }).where(eq(schema.downloadCards.id, cardId)).returning();
+        if (!submitted) throw errors.notFound('卡片不存在');
+        return submitted;
+      });
+      await auditAdmin(handle.db, c, { action: 'admin.card.edit_submitted', targetType: 'download_card', targetId: cardId });
+      return c.json({ ok: true, data: { card: adminCard(card), pendingReview: true } }, 202);
+    }
+    const card = await updateCard(handle.db, cardId, body);
     await auditAdmin(handle.db, c, {
       action: 'admin.card.updated',
       targetType: 'download_card',
@@ -787,7 +818,25 @@ export function adminRoutes(): Hono<{ Variables: AppVariables }> {
     if (auth.subject.role !== 'owner') throw errors.forbidden('只有站长可以审核下载卡片');
     const body = await parseBody(c, cardReviewSchema);
     const cardId = c.req.param('cardId');
-    const card = await reviewCard(handle.db, cardId, body.decision);
+    const { card, submitter } = await handle.db.transaction(async (tx) => {
+      const [current] = await tx.select().from(schema.downloadCards).where(eq(schema.downloadCards.id, cardId)).for('update');
+      if (!current) throw errors.notFound('卡片不存在');
+      const pending = current.pending_edit;
+      if (!pending) {
+        if (current.status !== 'pending') throw errors.conflict('这张卡片没有待审核的申请');
+        return { card: await reviewCard(tx as unknown as Db, cardId, body.decision), submitter: current.created_by };
+      }
+      let result = current;
+      if (body.decision === 'approve') {
+        if ((current.updated_at?.toISOString() ?? null) !== pending.baseUpdatedAt) {
+          throw errors.conflict('提交后卡片已变更，请驳回旧申请并重新提交');
+        }
+        result = await updateCard(tx as unknown as Db, cardId, cardUpdateSchema.parse(pending.patch));
+        if (result.status !== 'approved') result = await reviewCard(tx as unknown as Db, cardId, 'approve');
+      }
+      await tx.update(schema.downloadCards).set({ pending_edit: null }).where(eq(schema.downloadCards.id, cardId));
+      return { card: { ...result, pending_edit: null }, submitter: pending.submittedBy };
+    });
     await auditAdmin(handle.db, c, {
       action: body.decision === 'approve' ? 'admin.card.approved' : 'admin.card.rejected',
       targetType: 'download_card',
@@ -795,9 +844,9 @@ export function adminRoutes(): Hono<{ Variables: AppVariables }> {
       meta: { title: card.title },
     });
     // 审核结果通知创建者（淡橙）。
-    if (card.created_by && card.created_by !== auth.userId) {
+    if (submitter && submitter !== auth.userId) {
       await createNotification(handle.db, {
-        userId: card.created_by,
+        userId: submitter,
         kind: body.decision === 'approve' ? 'admin.card.approved' : 'admin.card.rejected',
         title:
           body.decision === 'approve'
@@ -826,6 +875,7 @@ export function adminRoutes(): Hono<{ Variables: AppVariables }> {
 
   /** 卡片排序：上移/下移（同层内交换 position）。 */
   router.post('/cards/:cardId/move', requirePermission(PERMISSION.ADMIN_DASHBOARD_ACCESS), async (c) => {
+    if (c.get('auth')?.subject.role !== 'owner') throw errors.forbidden('只有站长可以调整卡片位置');
     const body = await parseBody(c, cardMoveSchema);
     const handle = await getDb();
     const cardId = c.req.param('cardId');
@@ -932,23 +982,7 @@ function adminBoard(board: BoardView) {
   };
 }
 
-function adminCard(card: {
-  id: string;
-  parent_id: string | null;
-  title: string;
-  subtitle: string;
-  subtitle_url: string | null;
-  kind: string;
-  redirect_url: string | null;
-  redirect_proxy: boolean;
-  one_time_link_enabled: boolean;
-  w: number;
-  h: number;
-  visibility: string;
-  position: number;
-  status: string;
-  created_at: Date;
-}) {
+function adminCard(card: CardRow) {
   return {
     id: card.id,
     parentId: card.parent_id,
@@ -965,5 +999,6 @@ function adminCard(card: {
     position: card.position,
     status: card.status,
     createdAt: card.created_at.toISOString(),
+    pendingEdit: card.pending_edit?.patch ?? null,
   };
 }

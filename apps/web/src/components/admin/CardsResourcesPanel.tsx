@@ -1,7 +1,7 @@
 'use client';
 
 import { allowedChildCardVisibilities, CARD_VISIBILITIES, type CardVisibility } from '@ycomm/config';
-import { useEffect, useState } from 'react';
+import { useDeferredValue, useEffect, useState } from 'react';
 import {
   Button,
   Chip,
@@ -21,15 +21,22 @@ import {
   TextField,
   toast,
 } from '@heroui/react';
-import { ArrowDown, ArrowUp, Check, LockKeyhole, Plus, Trash2, X } from 'lucide-react';
+import { Check, LockKeyhole, Plus, Trash2, X } from 'lucide-react';
 import { apiFetch, getErrorMessage } from '../../lib/api-client';
 import { VISIBILITY_LABELS } from '../../lib/constants';
+import { notifyReviewSubmitted } from '../../lib/review-toast';
 import { formatDateTime } from '../../lib/format';
 import type { AdminCardItem, AdminResourceItem } from '../../lib/types';
 import { useApp } from '../AppProviders';
 
 const ROOT_CARD_KEY = '__root__';
 const CARD_VISIBILITY_LABELS: Record<string, string> = { ...VISIBILITY_LABELS, staff: '仅管理' };
+
+const CARD_EDIT_LABELS: Record<string, string> = {
+  parentId: '父容器', title: '标题', subtitle: '副标题', subtitleUrl: '副标题链接', kind: '类型',
+  redirectUrl: '下载链接', redirectProxy: '代理下载', oneTimeLinkEnabled: '一次性链接',
+  visibility: '可见度', w: '宽度', h: '高度', position: '位置',
+};
 
 export function CardsResourcesPanel() {
   const { auth } = useApp();
@@ -42,6 +49,8 @@ export function CardsResourcesPanel() {
   const [loading, setLoading] = useState(true);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [reviewing, setReviewing] = useState<AdminCardItem | null>(null);
+  const [deciding, setDeciding] = useState(false);
   const [editing, setEditing] = useState<AdminCardItem | null>(null);
   const [parentId, setParentId] = useState('');
   const [title, setTitle] = useState('');
@@ -53,7 +62,7 @@ export function CardsResourcesPanel() {
   const [visibility, setVisibility] = useState<CardVisibility>('public');
   const [saving, setSaving] = useState(false);
 
-  const normalizedCardQuery = cardQuery.trim().toLowerCase();
+  const normalizedCardQuery = useDeferredValue(cardQuery).trim().toLowerCase();
   const visibleCards = normalizedCardQuery
     ? cards.filter((card) => card.title.toLowerCase().includes(normalizedCardQuery))
     : cards;
@@ -71,7 +80,7 @@ export function CardsResourcesPanel() {
 
   const loadCards = async () => {
     const res = await apiFetch<{ cards: AdminCardItem[] }>('/api/admin/cards');
-    setCards(res.cards ?? []);
+    setCards((res.cards ?? []).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.position - b.position));
   };
 
   const loadResources = async (status = resourceStatus) => {
@@ -135,10 +144,12 @@ export function CardsResourcesPanel() {
       };
       if (editing) {
         await apiFetch(`/api/admin/cards/${editing.id}`, { method: 'PATCH', body: payload });
-        toast.success('目录条目已更新');
+        if (isOwner) toast.success('目录条目已更新');
+        else notifyReviewSubmitted();
       } else {
         await apiFetch('/api/admin/cards', { method: 'POST', body: payload });
-        toast.success('目录条目已创建');
+        if (isOwner) toast.success('目录条目已创建');
+        else notifyReviewSubmitted();
       }
       setModalOpen(false);
       await loadCards();
@@ -149,28 +160,20 @@ export function CardsResourcesPanel() {
     }
   };
 
-  const handleMove = async (cardId: string, direction: 'up' | 'down') => {
-    try {
-      await apiFetch(`/api/admin/cards/${cardId}/move`, {
-        method: 'POST',
-        body: { direction },
-      });
-      await loadCards();
-    } catch (err) {
-      toast.danger(getErrorMessage(err));
-    }
-  };
-
   const handleReview = async (cardId: string, decision: 'approve' | 'reject') => {
+    setDeciding(true);
     try {
       await apiFetch(`/api/admin/cards/${cardId}/review`, {
         method: 'POST',
         body: { decision },
       });
       toast.success(decision === 'approve' ? '已审核通过' : '已驳回');
+      setReviewing(null);
       await loadCards();
     } catch (err) {
       toast.danger(getErrorMessage(err));
+    } finally {
+      setDeciding(false);
     }
   };
 
@@ -257,7 +260,7 @@ export function CardsResourcesPanel() {
                         variant="soft"
                         color={card.status === 'approved' ? 'success' : card.status === 'pending' ? 'warning' : 'danger'}
                       >
-                        {card.status}
+                        {card.pendingEdit ? '修改待审核' : card.status}
                       </Chip>
                     </Table.Cell>
                     <Table.Cell className="tabular-nums text-xs">{card.position}</Table.Cell>
@@ -266,24 +269,20 @@ export function CardsResourcesPanel() {
                     </Table.Cell>
                     <Table.Cell className="text-right">
                       <div className="inline-flex items-center gap-1">
-                        <Button isIconOnly size="sm" variant="ghost" aria-label="上移" onPress={() => void handleMove(card.id, 'up')}>
-                          <ArrowUp className="size-3.5" />
-                        </Button>
-                        <Button isIconOnly size="sm" variant="ghost" aria-label="下移" onPress={() => void handleMove(card.id, 'down')}>
-                          <ArrowDown className="size-3.5" />
-                        </Button>
-                        {isOwner && card.status === 'pending' ? (
+                        {isOwner && card.pendingEdit ? (
+                          <Button size="sm" variant="primary" onPress={() => setReviewing(card)}>审核修改</Button>
+                        ) : isOwner && card.status === 'pending' ? (
                           <>
-                            <Button isIconOnly size="sm" variant="ghost" className="text-success" aria-label="通过" onPress={() => void handleReview(card.id, 'approve')}>
+                            <Button isIconOnly size="sm" variant="ghost" className="text-success" aria-label="通过" isDisabled={deciding} onPress={() => void handleReview(card.id, 'approve')}>
                               <Check className="size-3.5" />
                             </Button>
-                            <Button isIconOnly size="sm" variant="ghost" className="text-danger" aria-label="驳回" onPress={() => void handleReview(card.id, 'reject')}>
+                            <Button isIconOnly size="sm" variant="ghost" className="text-danger" aria-label="驳回" isDisabled={deciding} onPress={() => void handleReview(card.id, 'reject')}>
                               <X className="size-3.5" />
                             </Button>
                           </>
                         ) : null}
                         <CardDetailsLink cardId={card.id} label="详情" />
-                        <Button size="sm" variant="secondary" onPress={() => openEdit(card)}>编辑</Button>
+                        <Button size="sm" variant="secondary" isDisabled={!isOwner && Boolean(card.pendingEdit)} onPress={() => openEdit(card)}>编辑</Button>
                         <Button isIconOnly size="sm" variant="ghost" className="text-danger" aria-label="删除" onPress={() => void handleDelete(card.id)}>
                           <Trash2 className="size-3.5" />
                         </Button>
@@ -346,6 +345,32 @@ export function CardsResourcesPanel() {
           </Table.ScrollContainer>
         </Table>
       </section>
+
+      <Modal.Backdrop isOpen={Boolean(reviewing)} onOpenChange={(open) => { if (!open) setReviewing(null); }}>
+        <Modal.Container size="md">
+          <Modal.Dialog>
+            <Modal.CloseTrigger />
+            <Modal.Header><Modal.Heading>审核卡片修改：{reviewing?.title}</Modal.Heading></Modal.Header>
+            <Modal.Body>
+              <p className="text-sm text-muted">审核通过后才会应用以下修改。</p>
+              <dl className="grid grid-cols-1 gap-2 py-3 text-sm">
+                {reviewing && Object.entries(reviewing.pendingEdit ?? {})
+                  .filter(([key, value]) => reviewing[key as keyof AdminCardItem] !== value)
+                  .map(([key, value]) => (
+                    <div key={key} className="min-w-0 rounded-md border border-separator px-3 py-2">
+                      <dt className="font-medium">{CARD_EDIT_LABELS[key] ?? key}</dt>
+                      <dd className="break-all text-muted">{value === null ? '清空' : typeof value === 'boolean' ? (value ? '开启' : '关闭') : String(value)}</dd>
+                    </div>
+                  ))}
+              </dl>
+            </Modal.Body>
+            <Modal.Footer>
+              <Button variant="secondary" isDisabled={deciding} onPress={() => reviewing && void handleReview(reviewing.id, 'reject')}>驳回</Button>
+              <Button variant="primary" isDisabled={deciding} onPress={() => reviewing && void handleReview(reviewing.id, 'approve')}>通过并应用</Button>
+            </Modal.Footer>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
 
       <Modal.Backdrop isOpen={modalOpen} onOpenChange={setModalOpen}>
         <Modal.Container size="md">

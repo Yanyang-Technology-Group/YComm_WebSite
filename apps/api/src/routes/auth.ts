@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { getDb, schema, type Db } from '@ycomm/db';
 import { AUTH, LEGAL_VERSION } from '@ycomm/config';
-import { errors, ErrorCodes, getEnv, hashToken, isAppError, siteUrl, logger } from '@ycomm/kernel';
+import { errors, ErrorCodes, getEnv, hashToken, isAppError, logger } from '@ycomm/kernel';
 import {
   bindInviteCode,
   cancelAccountDeletion,
@@ -27,6 +27,8 @@ import {
   linkOAuthAccount,
   listActiveSessionsForUser,
   listOAuthProviders,
+  listConfiguredOAuthProviders,
+  resolveOAuthConfiguration,
   listTrustedDevices,
   register,
   requestAccountDeletion,
@@ -50,6 +52,7 @@ import {
   verifyPassword,
   type NewSession,
   type UserRecord,
+  type OAuthProfile,
 } from '@ycomm/identity';
 import { listPostsByAuthor, listTopicsByAuthor } from '@ycomm/forum';
 import { listResourcesByAuthor } from '@ycomm/downloads';
@@ -59,6 +62,9 @@ import { clientIp, sessionAuth } from '../middleware/session';
 import { captchaTokenFields, captchaTokenOf, verifyCaptcha, verifyCaptchaOrRefund } from '../middleware/captcha';
 import { rateLimitByIp, refundRateLimitByIp } from '../middleware/rate-limit';
 import type { RateLimitName } from '@ycomm/config';
+import { OAuthUpstreamError, githubOAuthJson } from './oauth-upstream';
+import { beginExternalOAuth, externalOAuthConfig, externalOAuthProviders, readExternalOAuthAccount } from './external-oauth';
+import { accountSwitchRoutes } from './account-switch';
 
 /** Parse + validate a JSON body; rejects with the shared validation shape. */
 async function parseBody<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
@@ -148,7 +154,7 @@ const changePasswordSchema = z.object({
 const changeEmailSchema = z.object({ email: z.string().trim().min(3).max(255) });
 
 const bindInviteSchema = z.object({ code: z.string().trim().min(1).max(10) });
-const oauthUnlinkSchema = z.object({ provider: z.enum(['github', 'google']) });
+const oauthUnlinkSchema = z.object({ provider: z.enum(['github', ...externalOAuthProviders]) });
 const themeSchema = z.object({
   colour: z.enum(['azure', 'red', 'pink', 'mint', 'orange', 'slate', 'none']),
   mode: z.enum(['auto', 'dark', 'light']),
@@ -174,7 +180,13 @@ function sessionCookieOptions(_env: ReturnType<typeof getEnv>, rememberMe = fals
 
 export function authRoutes(): Hono<{ Variables: AppVariables }> {
   const router = new Hono<{ Variables: AppVariables }>();
+  router.get('/oauth/providers', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, data: { providers: await listConfiguredOAuthProviders((await getDb()).db) } });
+  });
+
   router.use('*', sessionAuth);
+  router.route('/accounts', accountSwitchRoutes());
 
   // ---- register ---------------------------------------------------------
   router.post('/register', rateLimitByIp('register'), async (c) => {
@@ -324,7 +336,7 @@ export function authRoutes(): Hono<{ Variables: AppVariables }> {
 
     // 没设置过密码的账号（GitHub 登录创建）不允许账号密码登录，给出明确的下一步。
     if (user && !user.password_hash) {
-      throw errors.unauthenticated('该账号没有密码：请用 GitHub 登录，登录后在「账号安全」里创建密码');
+      throw errors.unauthenticated('该账号没有密码：请用已绑定的第三方账号登录，登录后在「账号安全」里创建密码');
     }
 
     const passwordOk = user?.password_hash
@@ -674,7 +686,7 @@ export function authRoutes(): Hono<{ Variables: AppVariables }> {
     return c.json({ ok: true, data: { themeColour: body.colour, themeMode: body.mode } });
   });
 
-  /** 解绑第三方登录（GitHub）：没设置密码的账号不允许解绑（否则无法再登录）。 */
+  /** 解绑第三方登录：没设置密码的账号不允许解绑（否则无法再登录）。 */
   router.post('/oauth/unlink', async (c) => {
     const auth = c.get('auth');
     if (!auth) throw errors.unauthenticated();
@@ -765,8 +777,9 @@ export function authRoutes(): Hono<{ Variables: AppVariables }> {
 
   // ---- GitHub OAuth -----------------------------------------------------
   router.get('/github', async (c) => {
-    const env = getEnv();
-    if (!env.OAUTH_GITHUB_CLIENT_ID) throw errors.notFound('GitHub 登录未配置');
+    const config = await resolveOAuthConfiguration((await getDb()).db, 'github');
+    if (!config) throw errors.notFound('GitHub 登录未配置');
+    c.header('Cache-Control', 'no-store');
     const state = randomUUID();
     // 30 分钟有效期：GitHub 页面在国内可能很慢，10 分钟容易过期导致 state 校验失败。
     setCookie(c, 'oauth_state', state, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: 1800 });
@@ -774,18 +787,17 @@ export function authRoutes(): Hono<{ Variables: AppVariables }> {
     if (c.req.query('bind') === '1') {
       setCookie(c, 'oauth_intent', 'bind', { httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: 1800 });
     }
-    const redirectUri = `${siteUrl(env)}/api/auth/github/callback`;
     const url =
       'https://github.com/login/oauth/authorize' +
-      `?client_id=${encodeURIComponent(env.OAUTH_GITHUB_CLIENT_ID)}` +
-      `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+      `?client_id=${encodeURIComponent(config.clientId)}` +
+      `&redirect_uri=${encodeURIComponent(config.redirectUri)}` +
       `&scope=${encodeURIComponent('read:user user:email')}` +
       `&state=${encodeURIComponent(state)}`;
     return c.redirect(url, 302);
   });
 
   router.get('/github/callback', async (c) => {
-    const env = getEnv();
+    c.header('Cache-Control', 'no-store');
     const savedState = getCookie(c, 'oauth_state');
     const connectIntent = getCookie(c, 'oauth_intent');
     deleteCookie(c, 'oauth_state', { httpOnly: true, secure: true, sameSite: 'Lax', path: '/' });
@@ -810,126 +822,105 @@ export function authRoutes(): Hono<{ Variables: AppVariables }> {
     }
 
     try {
-      const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({
-          client_id: env.OAUTH_GITHUB_CLIENT_ID,
-          client_secret: env.OAUTH_GITHUB_CLIENT_SECRET,
-          code,
-        }),
-        signal: AbortSignal.timeout(20_000),
-      });
-      const tokenJson = (await tokenRes.json().catch(() => ({}))) as {
-        access_token?: string;
-        error?: string;
-        error_description?: string;
+      const config = await resolveOAuthConfiguration((await getDb()).db, 'github');
+      if (!config) throw errors.notFound('GitHub 登录未配置');
+      const budget = AbortSignal.timeout(40_000);
+      const token = z.object({ access_token: z.string().min(1) }).safeParse(
+        await githubOAuthJson('token', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({
+            client_id: config.clientId,
+            client_secret: config.clientSecret,
+            code,
+          }),
+        }, budget),
+      );
+      if (!token.success) throw new OAuthUpstreamError('token', 'response');
+
+      const ghHeaders = {
+        authorization: `Bearer ${token.data.access_token}`,
+        accept: 'application/vnd.github+json',
+        'user-agent': 'ycomm',
       };
-      if (!tokenJson.access_token) {
-        logger.warn('github token exchange failed', {
-          error: tokenJson.error,
-          description: tokenJson.error_description,
-        });
-        return c.redirect('/login?oauth=token', 302);
-      }
+      const profile = z.object({
+        id: z.number().int().positive(),
+        login: z.string().min(1),
+        name: z.string().nullish(),
+        avatar_url: z.string().nullish(),
+      }).safeParse(await githubOAuthJson('profile', { headers: ghHeaders }, budget));
+      if (!profile.success) throw new OAuthUpstreamError('profile', 'response');
+      const ghUser = profile.data;
 
-      const ghHeaders = { authorization: `Bearer ${tokenJson.access_token}`, 'user-agent': 'ycomm' };
-      const userRes = await fetch('https://api.github.com/user', {
-        headers: ghHeaders,
-        signal: AbortSignal.timeout(20_000),
-      });
-      const ghUser = (await userRes.json().catch(() => ({}))) as {
-        id?: number;
-        login?: string;
-        name?: string | null;
-        avatar_url?: string | null;
-      };
-      if (!ghUser.id || !ghUser.login) {
-        logger.warn('github profile fetch failed', { status: userRes.status });
-        return c.redirect('/login?oauth=profile', 302);
-      }
-
-      const emailsRes = await fetch('https://api.github.com/user/emails', {
-        headers: ghHeaders,
-        signal: AbortSignal.timeout(20_000),
-      });
-      const emails = (await emailsRes.json().catch(() => [])) as {
-        email: string;
-        primary: boolean;
-        verified: boolean;
-      }[];
-      const primaryEmail =
-        emails.find((e) => e.primary && e.verified)?.email ?? emails.find((e) => e.verified)?.email ?? null;
-
-      const handle = await getDb();
-
-      // 控制台「绑定 GitHub」：把 OAuth 账号绑定到当前登录用户，而不是登录。
-      if (connectIntent === 'bind') {
-        const auth = c.get('auth');
-        if (!auth) return c.redirect('/login?oauth=need_login', 302);
-        try {
-          await linkOAuthAccount(handle.db, auth.userId, 'github', String(ghUser.id));
-        } catch (error) {
-          // 「已被别人/冷静期账号占用」要和真正的故障分开，否则用户只看到一句「失败」。
-          const taken = isAppError(error) && error.code === ErrorCodes.CONFLICT;
-          return c.redirect(`/dashboard?bind=${taken ? 'taken' : 'error'}`, 302);
-        }
-        await logAudit(handle.db, {
-          actorId: auth.userId,
-          actorIp: clientIp(c),
-          action: 'auth.oauth_bind',
-          targetType: 'user',
-          targetId: auth.userId,
-          meta: { provider: 'github' },
-        });
-        return c.redirect('/dashboard?bind=done', 302);
-      }
-
-      let user = await findOrCreateOAuthUser(handle.db, {
+      return await completeOAuth(c, {
         provider: 'github',
         providerAccountId: String(ghUser.id),
         username: ghUser.login,
-        email: primaryEmail,
+        email: async () => {
+          const emails = z.array(z.object({
+            email: z.string().min(1),
+            primary: z.boolean(),
+            verified: z.boolean(),
+          })).safeParse(await githubOAuthJson('email', { headers: ghHeaders }, budget));
+          if (!emails.success) throw new OAuthUpstreamError('email', 'response');
+          return emails.data.find((e) => e.primary && e.verified)?.email
+            ?? emails.data.find((e) => e.verified)?.email ?? null;
+        },
         displayName: ghUser.name ?? null,
         avatarUrl: ghUser.avatar_url ?? null,
-      });
+      }, connectIntent === 'bind');
 
-      // 注销冷静期：GitHub 登录同样自动取消注销。
-      if (user.state === 'deleting') {
-        user = (await reviveIfPendingDeletion(handle.db, user)) ?? user;
-      }
-      if (user.state === 'deleted') return c.redirect('/login?oauth=deleted', 302);
-      // 限时封禁到期后自动解除。
-      user = await expireSanctions(handle.db, user);
-      if (user.state === 'banned') return c.redirect('/login?oauth=banned', 302);
-
-      const session = await openSession(handle.db, user, {
-        ip: clientIp(c),
-        userAgent: c.req.header('user-agent'),
-      });
-      setCookie(c, env.SESSION_COOKIE_NAME, session.rawToken, sessionCookieOptions(env));
-
-      await logAudit(handle.db, {
-        actorId: user.id,
-        actorIp: clientIp(c),
-        action: 'auth.oauth_login',
-        targetType: 'user',
-        targetId: user.id,
-        meta: { provider: 'github' },
-      });
-
-      return c.redirect('/', 302);
     } catch (error) {
-      if (isAppError(error) && error.code === ErrorCodes.VALIDATION_FAILED && error.message === '请先通过邮箱完成注册，再绑定 GitHub 登录') {
-        return c.redirect('/register?oauth=registration_required', 302);
-      }
-      // 服务器到 GitHub 的网络在国内机房经常超时——给用户可读的提示
-      logger.error('github oauth failed', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return c.redirect('/login?oauth=network', 302);
+      return oauthFailure(c, 'github', connectIntent === 'bind', error);
     }
   });
+
+  for (const provider of externalOAuthProviders) {
+    const cookieName = `__Host-ycomm_oauth_${provider}`;
+    const cookieOptions = { httpOnly: true, secure: true, sameSite: 'Lax', path: '/' } as const;
+
+    router.get(`/${provider}`, async (c) => {
+      const credentials = await resolveOAuthConfiguration((await getDb()).db, provider);
+      if (!credentials) throw errors.notFound('此第三方登录未配置');
+      const config = externalOAuthConfig(provider, credentials);
+      const bind = c.req.query('bind') === '1';
+      const auth = c.get('auth');
+      if (bind && (!auth || auth.viaApiKey)) return c.redirect('/login?oauth=need_login', 302);
+      const { state, verifier, url } = beginExternalOAuth(config);
+      const sessionId = bind ? auth?.sessionId : '';
+      setCookie(c, cookieName, `${state}.${verifier}.${sessionId}`, { ...cookieOptions, maxAge: 600 });
+      c.header('Cache-Control', 'no-store');
+      return c.redirect(url, 302);
+    });
+
+    router.get(`/${provider}/callback`, async (c) => {
+      const saved = getCookie(c, cookieName)?.split('.') ?? [];
+      const [expectedState, verifier, sessionId] = saved;
+      deleteCookie(c, cookieName, cookieOptions);
+      c.header('Cache-Control', 'no-store');
+      const bind = Boolean(sessionId);
+      if (saved.length !== 3 || !expectedState || !verifier || c.req.query('state') !== expectedState) {
+        return c.redirect(bind ? '/dashboard?bind=error' : '/login?oauth=state', 302);
+      }
+      if (c.req.query('error')) return c.redirect(bind ? '/dashboard?bind=error' : '/login?oauth=denied', 302);
+      const code = c.req.query('code');
+      if (!code) return c.redirect(bind ? '/dashboard?bind=error' : '/login?oauth=state', 302);
+      const auth = c.get('auth');
+      if (bind && (!auth || auth.viaApiKey || auth.sessionId !== sessionId)) {
+        return c.redirect('/login?oauth=need_login', 302);
+      }
+      try {
+        const credentials = await resolveOAuthConfiguration((await getDb()).db, provider);
+        if (!credentials) throw errors.notFound('此第三方登录未配置');
+        const providerAccountId = await readExternalOAuthAccount(externalOAuthConfig(provider, credentials), code, verifier);
+        return await completeOAuth(c, {
+          provider, providerAccountId, username: '', email: null, displayName: null, avatarUrl: null,
+        }, bind);
+      } catch (error) {
+        return oauthFailure(c, provider, bind, error);
+      }
+    });
+  }
 
   // ---- password reset ---------------------------------------------------
   router.post('/forgot-password', rateLimitByIp('passwordReset'), async (c) => {
@@ -963,6 +954,81 @@ function requireAgreeTerms(agreed: boolean | undefined): void {
       ],
     });
   }
+}
+
+async function completeOAuth(c: Context<{ Variables: AppVariables }>, profile: OAuthProfile, bind: boolean): Promise<Response> {
+  const env = getEnv();
+  const handle = await getDb();
+
+  // 将第三方账号关联到当前会话，而不是换发登录会话。
+  if (bind) {
+    const auth = c.get('auth');
+    if (!auth) return c.redirect('/login?oauth=need_login', 302);
+    try {
+      await linkOAuthAccount(handle.db, auth.userId, profile.provider, profile.providerAccountId);
+    } catch (error) {
+      // 「已被别人/冷静期账号占用」要和真正的故障分开，否则用户只看到一句「失败」。
+      const conflict = isAppError(error) && error.code === ErrorCodes.CONFLICT;
+      const result = conflict ? (error.meta?.reason === 'oauth_link_conflict' ? 'conflict' : 'taken') : 'error';
+      return c.redirect(`/dashboard?bind=${result}`, 302);
+    }
+    await logAudit(handle.db, {
+      actorId: auth.userId,
+      actorIp: clientIp(c),
+      action: 'auth.oauth_bind',
+      targetType: 'user',
+      targetId: auth.userId,
+      meta: { provider: profile.provider },
+    });
+    return c.redirect('/dashboard?bind=done', 302);
+  }
+
+  let user = await findOrCreateOAuthUser(handle.db, profile);
+
+  // 注销冷静期：第三方登录同样自动取消注销。
+  if (user.state === 'deleting') {
+    user = (await reviveIfPendingDeletion(handle.db, user)) ?? user;
+  }
+  if (user.state === 'deleted') return c.redirect('/login?oauth=deleted', 302);
+  // 限时封禁到期后自动解除。
+  user = await expireSanctions(handle.db, user);
+  if (user.state === 'banned') return c.redirect('/login?oauth=banned', 302);
+
+  const session = await openSession(handle.db, user, {
+    ip: clientIp(c),
+    userAgent: c.req.header('user-agent'),
+  });
+  setCookie(c, env.SESSION_COOKIE_NAME, session.rawToken, sessionCookieOptions(env));
+
+  await logAudit(handle.db, {
+    actorId: user.id,
+    actorIp: clientIp(c),
+    action: 'auth.oauth_login',
+    targetType: 'user',
+    targetId: user.id,
+    meta: { provider: profile.provider },
+  });
+
+  return c.redirect('/', 302);
+}
+
+function oauthFailure(c: Context, provider: OAuthProfile['provider'], bind: boolean, error: unknown): Response {
+  if (isAppError(error) && error.code === ErrorCodes.VALIDATION_FAILED && error.meta?.reason === 'oauth_registration_required') {
+    return c.redirect('/register?oauth=registration_required', 302);
+  }
+  if (error instanceof OAuthUpstreamError) {
+    logger.warn('oauth callback upstream failure', { provider, step: error.step, kind: error.kind });
+    if (bind) {
+      return c.redirect(`/dashboard?bind=${error.kind === 'network' ? 'network' : 'error'}`, 302);
+    }
+    return c.redirect(`/login?oauth=${error.kind === 'network' ? 'network' : error.step}`, 302);
+  }
+  logger.error('oauth callback internal failure', {
+    provider,
+    name: error instanceof Error ? error.name : 'Unknown',
+    code: isAppError(error) ? error.code : undefined,
+  });
+  return c.redirect(bind ? '/dashboard?bind=error' : '/login?oauth=internal', 302);
 }
 
 /**

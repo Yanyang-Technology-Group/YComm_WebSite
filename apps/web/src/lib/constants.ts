@@ -65,22 +65,30 @@ export const FEATURE_SETTING_LABELS: ReadonlyArray<{
   { key: 'announcement', label: '站点公告横幅', description: '留空则隐藏首页顶部公告条', type: 'string', defaultValue: '' },
 ];
 
+export const OAUTH_PROVIDER_LABELS = { github: 'GitHub', google: 'Google', microsoft: 'Microsoft' } as const;
+export type OAuthProvider = keyof typeof OAUTH_PROVIDER_LABELS;
+export const OAUTH_PROVIDERS = Object.keys(OAUTH_PROVIDER_LABELS) as OAuthProvider[];
+
 export const OAUTH_ERROR_MESSAGES: Record<string, string> = {
-  denied: '你已取消 GitHub 授权。',
-  state: '授权校验已过期，请重新点击 GitHub 登录。',
-  token: '换取 GitHub 访问令牌失败，请稍后重试。',
-  profile: '读取 GitHub 用户信息失败，请稍后重试。',
+  denied: '你已取消 第三方授权。',
+  state: '授权校验已过期，请重新发起第三方登录。',
+  token: '换取 第三方登录令牌失败，请稍后重试。',
+  profile: '读取 第三方账号信息失败，请稍后重试。',
+  email: '读取 GitHub 已验证邮箱失败，请稍后重试或使用邮箱登录。',
+  internal: '站点暂时无法完成第三方登录，请稍后再试或使用邮箱登录。',
   need_login: '请先登录当前账号后再绑定 GitHub。',
   deleted: '该账号已注销，无法登录。',
   banned: '该账号已被封禁，暂时无法登录。',
-  registration_required: '请先通过邮箱完成注册，再在控制台中绑定 GitHub 登录。',
-  network: '服务器连接 GitHub 超时，请稍后再试或使用邮箱登录。',
+  registration_required: '请先通过邮箱完成注册，再在控制台中绑定第三方账号。',
+  network: '服务器暂时无法连接第三方登录服务（网络中断或超时），请重新发起登录或使用邮箱登录。',
 };
 
 export const BIND_RESULT_MESSAGES: Record<string, { status: 'success' | 'danger'; text: string }> = {
-  done: { status: 'success', text: '已成功绑定 GitHub 账号。' },
-  taken: { status: 'danger', text: '该 GitHub 账号已被其他账号占用，无法绑定。' },
-  error: { status: 'danger', text: '绑定 GitHub 失败，请稍后重试。' },
+  done: { status: 'success', text: '已成功绑定第三方账号。' },
+  network: { status: 'danger', text: '服务器暂时无法连接第三方登录服务，请重新发起绑定。' },
+  conflict: { status: 'danger', text: '该登录来源已有其他绑定，请先解绑后重试。' },
+  taken: { status: 'danger', text: '该第三方账号已被其他账号占用，无法绑定。' },
+  error: { status: 'danger', text: '绑定第三方账号失败，请稍后重试。' },
 };
 
 export const ERROR_CODE_MESSAGES: Record<string, string> = {

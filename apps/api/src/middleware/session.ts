@@ -23,15 +23,15 @@ import type { AppVariables } from '../context';
 const UNVERIFIED_ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   {
     method: 'POST',
-    path: /^\/api\/auth\/(register|login|logout|birth-date|verify-email|guardian-consent|resend-verification|forgot-password|reset-password|delete-account|delete-account\/confirm|cancel-deletion)$/,
+    path: /^\/api\/auth\/(register|login|logout|birth-date|verify-email|guardian-consent|resend-verification|forgot-password|reset-password|delete-account|delete-account\/confirm|cancel-deletion|accounts\/(?:save|switch|remove))$/,
   },
-  { method: 'GET', path: /^\/api\/auth\/(me|github|github\/callback)$/ },
+  { method: 'GET', path: /^\/api\/auth\/(me|accounts|(?:github|google|microsoft)(?:\/callback)?)$/ },
 ];
 
 /** Missing birth dates are allowed to use only the completion and account recovery endpoints. */
 const BIRTH_DATE_ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
-  { method: 'POST', path: /^\/api\/auth\/(birth-date|logout|verify-email|guardian-consent|resend-verification|forgot-password|reset-password|delete-account|delete-account\/confirm|cancel-deletion)$/ },
-  { method: 'GET', path: /^\/api\/auth\/(me|github|github\/callback)$/ },
+  { method: 'POST', path: /^\/api\/auth\/(birth-date|logout|verify-email|guardian-consent|resend-verification|forgot-password|reset-password|delete-account|delete-account\/confirm|cancel-deletion|accounts\/(?:save|switch|remove))$/ },
+  { method: 'GET', path: /^\/api\/auth\/(me|accounts|(?:github|google|microsoft)(?:\/callback)?)$/ },
 ];
 
 /**
@@ -39,8 +39,8 @@ const BIRTH_DATE_ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
  * 别的都不行 —— 这台设备还没证明是本人。
  */
 const PENDING_DEVICE_ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
-  { method: 'POST', path: /^\/api\/auth\/(verify-device|resend-device|birth-date|logout)$/ },
-  { method: 'GET', path: /^\/api\/auth\/me$/ },
+  { method: 'POST', path: /^\/api\/auth\/(verify-device|resend-device|birth-date|logout|accounts\/(?:save|switch|remove))$/ },
+  { method: 'GET', path: /^\/api\/auth\/(me|accounts)$/ },
 ];
 
 function matches(rules: ReadonlyArray<{ method: string; path: RegExp }>, method: string, path: string): boolean {

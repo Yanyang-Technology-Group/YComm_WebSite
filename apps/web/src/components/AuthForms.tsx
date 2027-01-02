@@ -15,9 +15,9 @@ import {
   buttonVariants,
   toast,
 } from '@heroui/react';
-import { Github } from 'lucide-react';
+import { Github, KeyRound } from 'lucide-react';
 import { apiFetch, getErrorMessage } from '../lib/api-client';
-import { OAUTH_ERROR_MESSAGES } from '../lib/constants';
+import { OAUTH_ERROR_MESSAGES, OAUTH_PROVIDER_LABELS, OAUTH_PROVIDERS } from '../lib/constants';
 import { useApp } from './AppProviders';
 import { CaptchaWidget } from './CaptchaWidget';
 
@@ -56,7 +56,7 @@ function TermsAgreement({
   );
 }
 
-export function LoginForm({ oauthError }: { oauthError?: string }) {
+export function LoginForm({ oauthError, addingAccount }: { oauthError?: string; addingAccount?: boolean }) {
   const router = useRouter();
   const { siteConfig, refreshAuth, refreshNav } = useApp();
 
@@ -71,7 +71,7 @@ export function LoginForm({ oauthError }: { oauthError?: string }) {
   );
   const [submitting, setSubmitting] = useState(false);
 
-  const hasGithub = siteConfig.oauthProviders.includes('github');
+  const loginProviders = OAUTH_PROVIDERS.filter((provider) => siteConfig.oauthProviders.includes(provider));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,8 +99,11 @@ export function LoginForm({ oauthError }: { oauthError?: string }) {
           ...(captchaToken ? { captchaToken } : {}),
         },
       });
-      await refreshAuth();
-      await refreshNav();
+      if (addingAccount) {
+        window.location.assign(res.needsBirthDate ? '/register/date' : res.needsVerification ? '/verify-email' : '/');
+        return;
+      }
+      await Promise.all([refreshAuth(), refreshNav()]);
       toast.success('登录成功');
       if (res.needsBirthDate) router.push('/register/date');
       else if (res.needsVerification) router.push('/verify-email');
@@ -118,7 +121,7 @@ export function LoginForm({ oauthError }: { oauthError?: string }) {
   return (
     <div className="flex flex-col gap-6">
       <header className="border-b border-separator pb-4">
-        <h1 className="text-2xl font-semibold tracking-tight">登录 {siteConfig.name}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{addingAccount ? '添加其他账号' : `登录 ${siteConfig.name}`}</h1>
         <p className="mt-1.5 text-sm text-muted">
           使用用户名或邮箱登录，继续参与讨论与管理资源。
         </p>
@@ -180,20 +183,28 @@ export function LoginForm({ oauthError }: { oauthError?: string }) {
         </Button>
       </form>
 
-      {hasGithub ? (
+      {loginProviders.length > 0 ? (
         <>
           <div className="flex items-center gap-3 text-xs text-muted">
             <Separator className="flex-1" />
             <span>或</span>
             <Separator className="flex-1" />
           </div>
-          <a
-            href="/api/auth/github"
-            className={buttonVariants({ variant: 'secondary', className: 'w-full' })}
-          >
-            <Github className="size-4" />
-            使用 GitHub 登录
-          </a>
+          <div className="flex flex-col gap-2">
+            {loginProviders.map((provider) => {
+              const Icon = provider === 'github' ? Github : KeyRound;
+              return (
+                <a
+                  key={provider}
+                  href={`/api/auth/${provider}`}
+                  className={buttonVariants({ variant: 'secondary', className: 'w-full' })}
+                >
+                  <Icon className="size-4" aria-hidden="true" />
+                  使用 {OAUTH_PROVIDER_LABELS[provider]} 登录
+                </a>
+              );
+            })}
+          </div>
         </>
       ) : null}
 

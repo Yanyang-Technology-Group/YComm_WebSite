@@ -155,6 +155,20 @@
       "when": 1795281480930,
       "tag": "0021_striped_weapon_omega",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798877136535,
+      "tag": "0022_careless_shocker",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798879723959,
+      "tag": "0023_marvelous_human_fly",
+      "breakpoints": true
     }
   ]
 }

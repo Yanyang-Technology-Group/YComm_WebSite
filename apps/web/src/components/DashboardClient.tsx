@@ -22,6 +22,7 @@ import {
   ExternalLink,
   FileText,
   Github,
+  KeyRound,
   Laptop,
   Palette,
   Shield,
@@ -34,6 +35,9 @@ import {
 import { apiFetch, apiUpload, getErrorMessage } from '../lib/api-client';
 import {
   BIND_RESULT_MESSAGES,
+  OAUTH_PROVIDER_LABELS,
+  OAUTH_PROVIDERS,
+  type OAuthProvider,
   SOCIAL_VISIBILITY_OPTIONS,
   THEME_COLOURS,
   THEME_MODES,
@@ -220,8 +224,9 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
   }
 
   const bindBanner = bindResult ? BIND_RESULT_MESSAGES[bindResult] : undefined;
-  const hasGithub = siteConfig.oauthProviders.includes('github');
-  const githubLinked = profile.oauthProviders.includes('github');
+  const accountProviders = OAUTH_PROVIDERS.filter((provider) =>
+    siteConfig.oauthProviders.includes(provider) || profile.oauthProviders.includes(provider),
+  );
 
   const handleAvatarUpload = async (file: File | undefined) => {
     if (!file) return;
@@ -345,14 +350,14 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
     }
   };
 
-  const handleUnlinkGithub = async () => {
+  const handleUnlinkProvider = async (provider: OAuthProvider) => {
     setBusyAction('unlink');
     try {
       await apiFetch('/api/auth/oauth/unlink', {
         method: 'POST',
-        body: { provider: 'github' },
+        body: { provider },
       });
-      toast.success('已解除 GitHub 绑定');
+      toast.success(`已解除 ${OAUTH_PROVIDER_LABELS[provider]} 绑定`);
       await loadProfile();
     } catch (err) {
       toast.danger(getErrorMessage(err));
@@ -900,39 +905,44 @@ export function DashboardClient({ bindResult }: { bindResult?: string }) {
             </div>
           </section>
 
-          {/* GitHub 绑定 */}
-          {hasGithub || githubLinked ? (
-            <section className="flex flex-wrap items-center justify-between gap-4 border-b border-separator pb-6">
-              <div>
-                <h2 className="inline-flex items-center gap-2 text-base font-semibold">
-                  <Github className="size-4" />
-                  GitHub 登录绑定
-                </h2>
-                <p className="mt-1 text-xs text-muted">
-                  {githubLinked
-                    ? '当前账号已绑定 GitHub。若未设置密码，须先创建密码才能解绑。'
-                    : '绑定后可快捷使用 GitHub 登录。'}
-                </p>
-              </div>
-              {githubLinked ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  isDisabled={busyAction === 'unlink'}
-                  onPress={() => void handleUnlinkGithub()}
-                >
-                  解除绑定
-                </Button>
-              ) : (
-                <a
-                  href="/api/auth/github?bind=1"
-                  className={buttonVariants({ size: 'sm', variant: 'primary' })}
-                >
-                  绑定 GitHub
-                </a>
-              )}
-            </section>
-          ) : null}
+          {accountProviders.map((provider) => {
+            const label = OAUTH_PROVIDER_LABELS[provider];
+            const linked = profile.oauthProviders.includes(provider);
+            const Icon = provider === 'github' ? Github : KeyRound;
+            return (
+              <section key={provider} className="flex flex-wrap items-center justify-between gap-4 border-b border-separator pb-6">
+                <div>
+                  <h2 className="inline-flex items-center gap-2 text-base font-semibold">
+                    <Icon className="size-4" aria-hidden="true" />
+                    {label} 登录绑定
+                  </h2>
+                  <p className="mt-1 text-xs text-muted">
+                    {linked
+                      ? `当前账号已绑定 ${label}。若未设置密码，须先创建密码才能解绑。`
+                      : `绑定后可使用 ${label} 登录。`}
+                  </p>
+                </div>
+                {linked ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    aria-label={`解除 ${label} 绑定`}
+                    isDisabled={busyAction === 'unlink'}
+                    onPress={() => void handleUnlinkProvider(provider)}
+                  >
+                    解除绑定
+                  </Button>
+                ) : (
+                  <a
+                    href={`/api/auth/${provider}?bind=1`}
+                    className={buttonVariants({ size: 'sm', variant: 'primary' })}
+                  >
+                    绑定 {label}
+                  </a>
+                )}
+              </section>
+            );
+          })}
 
           {/* 活跃会话 */}
           <section className="flex flex-col gap-3 border-b border-separator pb-6">

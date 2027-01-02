@@ -96,6 +96,7 @@ export function downloadsRoutes(): Hono<{ Variables: AppVariables }> {
           w: card.w,
           h: card.h,
           position: card.position,
+          createdAt: card.created_at.toISOString(),
         })),
       },
     });

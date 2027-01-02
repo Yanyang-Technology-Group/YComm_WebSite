@@ -30,6 +30,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { notifyReviewSubmitted } from '../../lib/review-toast';
 import { apiFetch, getErrorMessage } from '../../lib/api-client';
 import { formatDateTime, isStaff } from '../../lib/format';
 import type {
@@ -176,10 +177,10 @@ export function MailCenterClient() {
           recipients,
         },
       });
-      toast.success('群发申请已提交，等待站长审批');
+      notifyReviewSubmitted();
       setRecipientsText('');
-      await loadCampaigns();
       setTab('campaigns');
+      await loadCampaigns();
     } catch (err) {
       toast.danger(getErrorMessage(err));
     } finally {
@@ -668,8 +669,11 @@ export function MailCenterClient() {
                   variant="secondary"
                   value={secret}
                   onChange={(e) => setSecret(e.target.value)}
-                  placeholder={mailConfig?.hasSecret ? '留空则保留现有已加密凭据' : '输入新凭据'}
+                  placeholder={mailConfig?.effectiveProvider === provider && mailConfig.hasSecret ? '******' : '未配置'}
                 />
+                {mailConfig?.provider === provider && mailConfig.hasSecret ? (
+                  <p className="text-xs text-muted">留空保留现有凭据。</p>
+                ) : null}
               </TextField>
             ) : null}
 

@@ -1,12 +1,12 @@
-import { beforeAll, afterAll, afterEach, describe, expect, it } from 'vitest';
+import { beforeAll, afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { eq } from 'drizzle-orm';
 import { createInMemoryDb, schema, type DatabaseHandle } from '@ycomm/db';
 import { createApiKey, createSession, hashPassword } from '@ycomm/identity';
-import { getEnv, hashToken } from '@ycomm/kernel';
+import { getEnv, hashToken, resetEnvCache } from '@ycomm/kernel';
 import { errorHandler } from '../error-handler';
 import { authRoutes } from './auth';
 
@@ -296,5 +296,108 @@ describe('登录设备管理 API：审计', () => {
     const raw = JSON.stringify(rows);
     expect(raw).not.toContain(current.rawToken);
     expect(raw).not.toContain('token_hash');
+  });
+});
+
+
+describe.each(['google', 'microsoft'] as const)('%s authorization', (provider) => {
+  it('binds an existing account, refuses unbound logins, then signs in with the binding', async () => {
+    vi.stubEnv(`OAUTH_${provider.toUpperCase()}_CLIENT_ID`, 'test-client');
+    vi.stubEnv(`OAUTH_${provider.toUpperCase()}_CLIENT_SECRET`, 'test-secret');
+    resetEnvCache();
+    const accountId = 'cfa1661d-adb8-4192-ba60-dff409216683';
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/token')) {
+        expect(init.body).toBeInstanceOf(URLSearchParams);
+        expect((init.body as URLSearchParams).get('code_verifier')).toMatch(/^[\w-]{43}$/);
+        return Response.json({ access_token: 'test-token' });
+      }
+      expect(init.headers).toMatchObject({ authorization: 'Bearer test-token' });
+      return Response.json({ [provider === 'google' ? 'sub' : 'id']: accountId, email: 'alice@example.com' });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const userId = await seedUser('alice');
+      const session = await seedSession(userId);
+      const otherSession = await seedSession(userId);
+      const base = `/api/auth/${provider}`;
+      const begin = async (bind: boolean) => {
+        const res = await app.request(`${base}${bind ? '?bind=1' : ''}`, { headers: bind ? session.cookie : {} });
+        expect(res.status).toBe(302);
+        const location = new URL(res.headers.get('location')!);
+        const cookie = res.headers.getSetCookie()[0]!.split(';')[0]!;
+        const verifier = cookie.split('.')[1]!;
+        expect(location.searchParams.get('code_challenge_method')).toBe('S256');
+        expect(location.searchParams.get('code_challenge')).toBe(createHash('sha256').update(verifier).digest('base64url'));
+        const state = location.searchParams.get('state');
+        return { cookie, callback: `${base}/callback?code=test-code&state=${state}` };
+      };
+      const unbound = await begin(false);
+      const refused = await app.request(unbound.callback, { headers: { cookie: unbound.cookie } });
+      expect(refused.headers.get('location')).toBe('/register?oauth=registration_required');
+      expect(await handle.db.select().from(schema.oauthAccounts)).toEqual([]);
+
+      const binding = await begin(true);
+      fetchMock.mockClear();
+      const mismatched = await app.request(binding.callback, { headers: { cookie: `${otherSession.cookie.cookie}; ${binding.cookie}` } });
+      expect(mismatched.headers.get('location')).toBe('/login?oauth=need_login');
+      const badState = await app.request(`${base}/callback?code=test-code&state=bad`, { headers: { cookie: `${session.cookie.cookie}; ${binding.cookie}` } });
+      expect(badState.headers.get('location')).toBe('/dashboard?bind=error');
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      const linked = await app.request(binding.callback, { headers: { cookie: `${session.cookie.cookie}; ${binding.cookie}` } });
+      expect(linked.headers.get('location')).toBe('/dashboard?bind=done');
+      expect(await handle.db.select().from(schema.oauthAccounts)).toMatchObject([{ provider, provider_account_id: accountId, user_id: userId }]);
+
+      const login = await begin(false);
+      const signedIn = await app.request(login.callback, { headers: { cookie: login.cookie } });
+      expect(signedIn.headers.get('location')).toBe('/');
+      expect(signedIn.headers.getSetCookie().some((cookie) => cookie.startsWith(`${cookieName}=`))).toBe(true);
+
+      const unlinked = await app.request('/api/auth/oauth/unlink', {
+        method: 'POST', headers: { ...session.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ provider }),
+      });
+      expect(unlinked.status).toBe(200);
+      expect(await handle.db.select().from(schema.oauthAccounts)).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      resetEnvCache();
+    }
+  });
+});
+
+describe('saved browser accounts', () => {
+  it('switches real sessions and requires confirmation before revoking a saved session', async () => {
+    const alice = await seedUser('switch-alice');
+    const bob = await seedUser('switch-bob');
+    const a = await seedSession(alice);
+    const b = await seedSession(bob);
+    const base = '/api/auth/accounts';
+    const saved = await app.request(`${base}/save`, { method: 'POST', headers: a.cookie });
+    expect(saved.status).toBe(200);
+    const cookie = saved.headers.getSetCookie()[0]!;
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/Secure/i);
+    const bWithA = `${b.cookie.cookie}; ${cookie.split(';')[0]}`;
+    const list = await app.request(base, { headers: { cookie: bWithA } });
+    const result = await list.json();
+    expect(result.data.accounts).toMatchObject([{ slot: 'current', id: bob }, { slot: 0, id: alice }]);
+    expect(JSON.stringify(result)).not.toContain(a.rawToken);
+    const post = (action: string, cookies: string, body: object) => app.request(`${base}/${action}`, {
+      method: 'POST', headers: { cookie: cookies, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    expect((await post('switch', bWithA, { slot: 0, userId: bob })).status).toBe(404);
+    const switched = await post('switch', bWithA, { slot: 0, userId: alice });
+    expect(switched.status).toBe(200);
+    const aWithB = switched.headers.getSetCookie().map((entry) => entry.split(';')[0]).join('; ');
+    const me = await app.request('/api/auth/me', { headers: { cookie: aWithB } });
+    expect((await me.json()).data.user.id).toBe(alice);
+    const accidental = await post('remove', aWithB, { slot: 0, userId: bob, confirmation: '确定' });
+    expect(accidental.status).toBe(400);
+    const removed = await post('remove', aWithB, { slot: 0, userId: bob, confirmation: '我已确定' });
+    expect(removed.status).toBe(200);
+    expect((await app.request('/api/auth/me', { headers: b.cookie })).status).toBe(401);
+    expect((await app.request('/api/auth/me', { headers: a.cookie })).status).toBe(200);
   });
 });
