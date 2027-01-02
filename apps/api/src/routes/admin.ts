@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { getDb, schema, type Db } from '@ycomm/db';
 import { errors } from '@ycomm/kernel';
 import { CARD_VISIBILITIES, PERMISSION, parseAccessPolicy } from '@ycomm/config';
@@ -179,25 +179,34 @@ const adminUser = (user: UserRecord) => ({
 
 /**
  * 用户详情扩展字段（不用每次同步查，批量一次取完）：
- * - githubUsername  绑定的 GitHub 用户名（未绑定为 null）
+ * - githubUsername  Legacy field: the community username when GitHub is linked
+ * - googleLinked / microsoftLinked  Third-party binding status
  * - lastLoginAt      最后登录时间（users.last_seen_at）
  * - inviteCodeUsed   使用的注册码
  */
 async function enrichUserDetails(
   db: Db,
   users: UserRecord[],
-): Promise<Array<ReturnType<typeof adminUser> & { githubUsername: string | null; lastLoginAt: string | null; inviteCodeUsed: string | null }>> {
+): Promise<Array<ReturnType<typeof adminUser> & {
+  githubUsername: string | null;
+  googleLinked: boolean;
+  microsoftLinked: boolean;
+  lastLoginAt: string | null;
+  inviteCodeUsed: string | null;
+}>> {
   if (users.length === 0) return [];
   const ids = users.map((user) => user.id);
 
-  const ghRows = await db
-    .select({ userId: schema.oauthAccounts.user_id, username: schema.users.username })
+  const oauthRows = await db
+    .select({ userId: schema.oauthAccounts.user_id, provider: schema.oauthAccounts.provider })
     .from(schema.oauthAccounts)
-    .innerJoin(schema.users, eq(schema.oauthAccounts.user_id, schema.users.id))
-    .where(
-      and(eq(schema.oauthAccounts.provider, 'github'), inArray(schema.oauthAccounts.user_id, ids)),
-    );
-  const githubByUser = new Map(ghRows.map((row) => [row.userId, row.username]));
+    .where(inArray(schema.oauthAccounts.user_id, ids));
+  const providersByUser = new Map<string, Set<string>>();
+  for (const { userId, provider } of oauthRows) {
+    const providers = providersByUser.get(userId) ?? new Set<string>();
+    providers.add(provider);
+    providersByUser.set(userId, providers);
+  }
 
   const inviteRows = await db
     .select({ userId: schema.inviteCodeUses.user_id, code: schema.inviteCodes.code })
@@ -206,12 +215,17 @@ async function enrichUserDetails(
     .where(inArray(schema.inviteCodeUses.user_id, ids));
   const inviteByUser = new Map(inviteRows.map((row) => [row.userId, row.code]));
 
-  return users.map((user) => ({
-    ...adminUser(user),
-    githubUsername: githubByUser.get(user.id) ?? null,
-    lastLoginAt: user.last_seen_at ? user.last_seen_at.toISOString() : null,
-    inviteCodeUsed: inviteByUser.get(user.id) ?? null,
-  }));
+  return users.map((user) => {
+    const providers = providersByUser.get(user.id);
+    return {
+      ...adminUser(user),
+      githubUsername: providers?.has('github') ? user.username : null,
+      googleLinked: providers?.has('google') ?? false,
+      microsoftLinked: providers?.has('microsoft') ?? false,
+      lastLoginAt: user.last_seen_at ? user.last_seen_at.toISOString() : null,
+      inviteCodeUsed: inviteByUser.get(user.id) ?? null,
+    };
+  });
 }
 
 /** The moderation decision permission depends on what is being decided. */

@@ -29,6 +29,11 @@ beforeAll(async () => {
     const session = await createSession(handle.db, { userId: user!.id, ttlDays: 1 });
     accounts[role] = { id: user!.id, cookie: `${getEnv().SESSION_COOKIE_NAME}=${session.rawToken}` };
   }
+  await handle.db.insert(schema.oauthAccounts).values([
+    { user_id: accounts.member!.id, provider: 'github', provider_account_id: '1234' },
+    { user_id: accounts.member!.id, provider: 'google', provider_account_id: 'google-test-id' },
+    { user_id: accounts.owner!.id, provider: 'microsoft', provider_account_id: 'microsoft-test-id' },
+  ]);
 });
 
 afterAll(async () => { await handle.close(); });
@@ -43,6 +48,25 @@ describe('Account management visibility', () => {
       expect(body.data.users.some((user) => user.id === accounts.owner!.id)).toBe(role === 'owner');
       if (role === 'admin') expect(body.data.users.every((user) => user.role === 'member')).toBe(true);
     }
+  });
+
+  it('reports each OAuth binding status without exposing provider account IDs', async () => {
+    const headers = { cookie: accounts.owner!.cookie };
+    const listing = await app.request('/api/admin/users', { headers });
+    expect(listing.status).toBe(200);
+    expect((await listing.json()).data.users).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: accounts.member!.id, githubUsername: 'test-member', googleLinked: true, microsoftLinked: false }),
+      expect.objectContaining({ id: accounts.owner!.id, githubUsername: null, googleLinked: false, microsoftLinked: true }),
+      expect.objectContaining({ id: accounts.admin!.id, githubUsername: null, googleLinked: false, microsoftLinked: false }),
+    ]));
+
+    const detail = await app.request(`/api/admin/users/${accounts.member!.id}`, {
+      headers: { cookie: accounts.admin!.cookie },
+    });
+    expect(detail.status).toBe(200);
+    const body = await detail.json();
+    expect(body.data.user).toMatchObject({ googleLinked: true, microsoftLinked: false });
+    expect(JSON.stringify(body)).not.toContain('google-test-id');
   });
 
   it('direct badge details and mutations on owner are forbidden to admin', async () => {

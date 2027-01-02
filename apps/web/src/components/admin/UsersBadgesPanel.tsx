@@ -600,6 +600,14 @@ export function UsersBadgesPanel() {
                       <dd className="mt-0.5 font-medium">{activeUser.githubUsername || '未绑定'}</dd>
                     </div>
                     <div>
+                      <dt className="text-muted">Google 绑定</dt>
+                      <dd className="mt-0.5 font-medium">{activeUser.googleLinked ? '已绑定' : '未绑定'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">Microsoft 绑定</dt>
+                      <dd className="mt-0.5 font-medium">{activeUser.microsoftLinked ? '已绑定' : '未绑定'}</dd>
+                    </div>
+                    <div>
                       <dt className="text-muted">最近活跃</dt>
                       <dd className="mt-0.5 font-medium">{activeUser.lastLoginAt ? formatDateTime(activeUser.lastLoginAt) : '—'}</dd>
                     </div>

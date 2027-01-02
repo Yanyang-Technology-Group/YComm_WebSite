@@ -379,6 +379,8 @@ export interface AdminUserItem {
   muteReason: string | null;
   banReason: string | null;
   githubUsername: string | null;
+  googleLinked: boolean;
+  microsoftLinked: boolean;
   lastLoginAt: string | null;
   inviteCodeUsed: string | null;
   birthDate?: string | null;
