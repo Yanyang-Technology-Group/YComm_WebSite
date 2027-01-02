@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useState, type RefObject } from 'react';
+import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, Input, Label, Modal, Popover, Spinner, TextField, toast } from '@heroui/react';
-import { Plus, X } from 'lucide-react';
+import { Button, Dropdown, Input, Label, Modal, OverlayTriggerStateContext, Spinner, TextField, toast } from '@heroui/react';
+import { Plus, UsersRound, X } from 'lucide-react';
 import { apiFetch, getErrorMessage } from '../lib/api-client';
 import { UserAvatar } from './UserIdentity';
 
-interface Account {
+export interface SwitchableAccount {
   slot: number | 'current';
   id: string;
   username: string;
@@ -16,42 +16,100 @@ interface Account {
   role: string;
 }
 
-export function AccountSwitcher({ anchor, open, setOpen, signedIn }: {
-  anchor: RefObject<HTMLButtonElement | null>;
-  open: boolean;
-  setOpen: (open: boolean) => void;
+type OnRemove = (account: SwitchableAccount) => void;
+
+export function AccountSwitchSubmenu({ onRemove }: { onRemove: OnRemove }) {
+  const trigger = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  return (
+    <Dropdown.SubmenuTrigger delay={100}>
+      <Dropdown.Item ref={trigger} id="switch-account" textValue="切换账号">
+        <UsersRound className="size-4 shrink-0 text-muted" />
+        <Label>切换账号</Label>
+        <Dropdown.SubmenuIndicator />
+      </Dropdown.Item>
+      <Dropdown.Popover ref={panel} offset={4} className="w-72 max-w-[calc(100vw-1.5rem)]">
+        <AccountMenu trigger={trigger} panel={panel} signedIn onRemove={onRemove} />
+      </Dropdown.Popover>
+    </Dropdown.SubmenuTrigger>
+  );
+}
+
+export function AccountSwitchButton({ onRemove }: { onRemove: OnRemove }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <Dropdown isOpen={open} onOpenChange={setOpen}>
+      <Button ref={trigger} size="sm" variant="ghost" aria-label="切换账号" isIconOnly
+        onHoverStart={(event) => { if (event.pointerType === 'mouse') setOpen(true); }}>
+        <UsersRound className="size-4" />
+      </Button>
+      <Dropdown.Popover ref={panel} placement="bottom end" offset={4} className="w-72 max-w-[calc(100vw-1.5rem)]">
+        <AccountMenu trigger={trigger} panel={panel} signedIn={false} onRemove={onRemove} />
+      </Dropdown.Popover>
+    </Dropdown>
+  );
+}
+
+/** Keep the portaled panel open while the pointer crosses the gap from its trigger. */
+function useHoverDismiss(trigger: RefObject<HTMLElement | null>, panel: RefObject<HTMLElement | null>, close?: () => void) {
+  useEffect(() => {
+    if (!close) return;
+    let trackingMouse = trigger.current?.matches(':hover') ?? false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const track = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') return;
+      const target = event.type === 'pointerout' ? event.relatedTarget : event.target;
+      if (target instanceof Node && (trigger.current?.contains(target) || panel.current?.contains(target))) {
+        trackingMouse = true;
+        clearTimeout(timer);
+        timer = undefined;
+      } else if (trackingMouse && timer === undefined) {
+        timer = setTimeout(close, 230);
+      }
+    };
+    document.addEventListener('pointermove', track, true);
+    document.addEventListener('pointerover', track, true);
+    document.addEventListener('pointerout', track, true);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('pointermove', track, true);
+      document.removeEventListener('pointerover', track, true);
+      document.removeEventListener('pointerout', track, true);
+    };
+  }, [trigger, panel, close]);
+}
+
+function AccountMenu({ trigger, panel, signedIn, onRemove }: {
+  trigger: RefObject<HTMLElement | null>;
+  panel: RefObject<HTMLElement | null>;
   signedIn: boolean;
+  onRemove: OnRemove;
 }) {
   const router = useRouter();
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [loading, setLoading] = useState(false);
+  const overlay = useContext(OverlayTriggerStateContext);
+  const open = Boolean(overlay?.isOpen);
+  useHoverDismiss(trigger, panel, open ? overlay?.close : undefined);
+  const [result, setResult] = useState<SwitchableAccount[] | 'error' | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [removing, setRemoving] = useState<Account | null>(null);
-  const [confirmation, setConfirmation] = useState('');
-
-  const loadAccounts = async () => {
-    setLoading(true);
-    setFailed(false);
-    try {
-      const data = await apiFetch<{ accounts: Account[] }>('/api/auth/accounts');
-      setAccounts(data.accounts);
-    } catch {
-      setFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   useEffect(() => {
-    if (open) void loadAccounts();
-  }, [open]);
+    if (!open) return;
+    let active = true;
+    void apiFetch<{ accounts: SwitchableAccount[] }>('/api/auth/accounts').then(
+      ({ accounts }) => { if (active) setResult(accounts); },
+      () => { if (active) setResult('error'); },
+    );
+    return () => { active = false; };
+  }, [open, attempt]);
 
   const add = async () => {
     setBusy(true);
     try {
       if (signedIn) await apiFetch('/api/auth/accounts/save', { method: 'POST' });
-      setOpen(false);
+      overlay?.close();
       router.push('/login?add=1');
     } catch (err) {
       toast.danger(getErrorMessage(err));
@@ -60,32 +118,72 @@ export function AccountSwitcher({ anchor, open, setOpen, signedIn }: {
     }
   };
 
-  const activate = async (account: Account) => {
+  const activate = async (account: SwitchableAccount) => {
     setBusy(true);
     try {
       await apiFetch('/api/auth/accounts/switch', { method: 'POST', body: { slot: account.slot, userId: account.id } });
       window.location.assign('/');
     } catch (err) {
       toast.danger(getErrorMessage(err));
-      await loadAccounts();
+      setResult(null);
+      setAttempt((n) => n + 1);
       setBusy(false);
     }
   };
 
+  return (
+    <Dropdown.Menu aria-label="切换账号" className="grid grid-cols-[minmax(0,1fr)_auto] gap-1">
+      {result === null ? (
+        <Dropdown.Item id="loading-accounts" textValue="加载账号" isDisabled className="col-span-2">
+          <Spinner size="sm" /> <Label>加载账号…</Label>
+        </Dropdown.Item>
+      ) : result === 'error' ? (
+        <Dropdown.Item id="retry-accounts" className="col-span-2" shouldCloseOnSelect={false}
+          onAction={() => { setResult(null); setAttempt((n) => n + 1); }}>
+          <Label>无法读取账号，重试</Label>
+        </Dropdown.Item>
+      ) : result.length === 0 ? (
+        <Dropdown.Item id="no-accounts" isDisabled className="col-span-2">
+          <Label>暂无已保存的账号</Label>
+        </Dropdown.Item>
+      ) : result.flatMap((account) => [
+        <Dropdown.Item key={account.id} id={`switch-${account.id}`} textValue={account.displayName}
+          isDisabled={busy || account.slot === 'current'} shouldCloseOnSelect={false}
+          className="min-w-0" onAction={() => void activate(account)}>
+          <UserAvatar name={account.displayName} avatarPath={account.avatarPath} role={account.role} size="sm" />
+          <Label className="truncate">{account.displayName}</Label>
+          {account.slot === 'current' ? <span className="shrink-0 text-xs text-muted">当前</span> : null}
+        </Dropdown.Item>,
+        <Dropdown.Item key={`remove-${account.id}`} id={`remove-${account.id}`} textValue={`移除账号 ${account.username}`}
+          aria-label={`移除账号 ${account.username}`} isDisabled={busy} variant="danger"
+          className="justify-center px-2" onAction={() => onRemove(account)}>
+          <X className="size-4" />
+        </Dropdown.Item>,
+      ])}
+      <Dropdown.Item id="add-account" textValue="添加其他账号" isDisabled={busy} shouldCloseOnSelect={false}
+        className="col-span-2" onAction={() => void add()}>
+        <Plus className="size-4" /> <Label>添加其他账号</Label>
+      </Dropdown.Item>
+    </Dropdown.Menu>
+  );
+}
+
+export function AccountRemovalDialog({ account, onClose }: { account: SwitchableAccount; onClose: () => void }) {
+  const [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState(false);
   const remove = async () => {
-    if (!removing || confirmation !== '我已确定') return;
+    if (confirmation !== '我已确定') return;
     setBusy(true);
     try {
       const { active } = await apiFetch<{ active: boolean }>('/api/auth/accounts/remove', {
-        method: 'POST', body: { slot: removing.slot, userId: removing.id, confirmation },
+        method: 'POST', body: { slot: account.slot, userId: account.id, confirmation },
       });
-      if (removing.slot === 'current') {
+      if (account.slot === 'current') {
         window.location.assign(active ? '/' : '/login');
         return;
       }
-      setRemoving(null);
+      onClose();
       toast.success('已移除账号');
-      setOpen(true);
     } catch (err) {
       toast.danger(getErrorMessage(err));
     } finally {
@@ -94,66 +192,23 @@ export function AccountSwitcher({ anchor, open, setOpen, signedIn }: {
   };
 
   return (
-    <>
-      <Popover isOpen={open} onOpenChange={setOpen}>
-        <Popover.Content triggerRef={anchor} placement="right" className="w-72 max-w-[calc(100vw-1.5rem)]">
-          <Popover.Dialog className="flex flex-col gap-2">
-            <Popover.Heading>切换账号</Popover.Heading>
-            {loading ? (
-              <p role="status" className="flex items-center gap-2 py-3 text-sm text-muted"><Spinner size="sm" />加载账号…</p>
-            ) : failed ? (
-              <Button size="sm" variant="ghost" onPress={() => void loadAccounts()}>无法读取账号，重试</Button>
-            ) : accounts.length === 0 ? (
-              <p className="py-2 text-sm text-muted">暂无已保存的账号</p>
-            ) : (
-              <ul aria-label="已保存的账号" className="flex flex-col gap-1">
-                {accounts.map((account) => (
-                  <li key={account.id} className="flex min-w-0 items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      className="min-w-0 flex-1 justify-start px-1 text-left"
-                      isDisabled={busy || account.slot === 'current'}
-                      onPress={() => void activate(account)}
-                    >
-                      <UserAvatar name={account.displayName} avatarPath={account.avatarPath} role={account.role} />
-                      <span className="truncate">{account.displayName}</span>
-                      <span className="shrink-0 text-xs text-muted">{account.slot === 'current' ? '当前' : ''}</span>
-                    </Button>
-                    <Button
-                      isIconOnly size="sm" variant="ghost" className="text-danger"
-                      aria-label={`移除账号 ${account.username}`} isDisabled={busy}
-                      onPress={() => { setOpen(false); setConfirmation(''); setRemoving(account); }}
-                    >
-                      <X className="size-4" />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => void add()}>
-              <Plus className="size-4" /> 添加其他账号
-            </Button>
-          </Popover.Dialog>
-        </Popover.Content>
-      </Popover>
-      <Modal.Backdrop isOpen={Boolean(removing)} onOpenChange={(next) => { if (!next && !busy) setRemoving(null); }}>
-        <Modal.Container size="sm">
-          <Modal.Dialog>
-            <Modal.Header><Modal.Heading>移除此浏览器上的账号？</Modal.Heading></Modal.Header>
-            <Modal.Body>
-              <p className="text-sm text-muted">将退出「{removing?.displayName}」在此处保存的会话，不会删除社区账号。</p>
-              <TextField value={confirmation} onChange={setConfirmation}>
-                <Label>输入「我已确定」以确认</Label>
-                <Input autoComplete="off" />
-              </TextField>
-            </Modal.Body>
-            <Modal.Footer>
-              <Button variant="secondary" isDisabled={busy} onPress={() => { setRemoving(null); setOpen(true); }}>取消</Button>
-              <Button variant="danger" isDisabled={busy || confirmation !== '我已确定'} onPress={() => void remove()}>移除账号</Button>
-            </Modal.Footer>
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </>
+    <Modal.Backdrop isOpen onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
+      <Modal.Container size="sm">
+        <Modal.Dialog>
+          <Modal.Header><Modal.Heading>移除此浏览器上的账号？</Modal.Heading></Modal.Header>
+          <Modal.Body>
+            <p className="text-sm text-muted">将退出「{account.displayName}」在此处保存的会话，不会删除社区账号。</p>
+            <TextField value={confirmation} onChange={setConfirmation}>
+              <Label>输入「我已确定」以确认</Label>
+              <Input autoComplete="off" />
+            </TextField>
+          </Modal.Body>
+          <Modal.Footer>
+            <Button variant="secondary" isDisabled={busy} onPress={onClose}>取消</Button>
+            <Button variant="danger" isDisabled={busy || confirmation !== '我已确定'} onPress={() => void remove()}>移除账号</Button>
+          </Modal.Footer>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
